@@ -52,7 +52,8 @@ partial class Shell
     }
     string SessionSummary(string id)
     {
-        var active = games.Where(g => g.Running && !prefs.For(g.Id).Off.Contains(id)).Select(g => g.Name + "  ·  " + sessions.State(g.Id, id)).ToArray();
+        var ids = plugins.FirstOrDefault(p => p.Info.Id == id)?.Info.GameIds;
+        var active = games.Where(g => g.Running && (ids == null || ids.Contains(g.Id)) && !prefs.For(g.Id).Off.Contains(id)).Select(g => g.Name + "  ·  " + sessions.State(g.Id, id)).ToArray();
         return active.Length == 0 ? "待机    /    在游戏详情中单独设置" : string.Join("     ", active);
     }
     static readonly string[] accents = [lime, "#75D9FF", "#FFC479", "#F5F6FF"];

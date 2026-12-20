@@ -151,7 +151,7 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.3.1    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.4.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     public async Task Preview(string folder)
     {

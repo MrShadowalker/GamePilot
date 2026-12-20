@@ -3,6 +3,7 @@ using GamePilot.Sdk;
 using System.Text.Json;
 if (args[0] == "--dummy") { Console.ReadLine(); return; }
 var output = Path.GetFullPath(args[0]);
+if (args.Length > 1) { foreach (var file in args.Skip(1)) { using var reader = File.OpenText(file); var report = GamePilot.Core.Adapters.RallyReplay.Analyze(reader); Console.WriteLine($"Replay {report.Frames} rows, speed {report.SpeedMps.Count}, brake {report.Brake.Count}"); } }
 var dir = Path.Combine(Path.GetTempPath(), "GamePilot-Test-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(dir);
 var tests = 0;
@@ -91,7 +92,8 @@ try
 
         Poll(); Check(live.Count == 0, "observed exit stops session");
     }
-    CatalogChecks.Run(dir,Check);
+    await ArchitectureChecks.Run(output, Check);
+    CatalogChecks.Run(dir, Check);
     await ActivityChecks.Run(dir, output, Check);
     Console.WriteLine($"{tests} checks passed");
 }

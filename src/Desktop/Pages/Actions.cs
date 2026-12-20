@@ -61,6 +61,12 @@ partial class Shell
                 Save(); SyncLive(); _ = Refresh();
             }, !active);
             Append(tools, toggle); block.Children.Add(Pair(title, tools)); block.Children.Add(Gap(6)); block.Children.Add(Text(p.Description, 13, sub));
+            if (p.Api == 2)
+            {
+                var capabilities = new List<string>();
+                foreach (var (label, names) in new[] { ("需要", p.Requires), ("可选", p.Optional), ("提供", p.Provides) }) if (names?.Length > 0) capabilities.Add(label + " " + string.Join(", ", names));
+                var detail = Text(string.Join("    /    ", capabilities), 12, sub); detail.ToolTip = detail.Text; block.Children.Add(Gap(8)); block.Children.Add(detail);
+            }
             block.Children.Add(Gap(14));
             if (p.Scope == "session") block.Children.Add(Text(!active ? "已停用" : !prefs.Detect ? "自动识别已关闭" : SessionSummary(p.Id), 14, active ? lime : sub));
             else if (active && results.TryGetValue(p.Id, out var data))
@@ -116,7 +122,7 @@ partial class Shell
         }));
         Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
         Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.3.1     ·     Windows x64     ·     本地运行", 13, sub));
+        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.4.0     ·     Windows x64     ·     本地运行", 13, sub));
         body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
     }
 }

@@ -1,4 +1,4 @@
-# GamePilot 插件协议 v1
+# GamePilot 插件协议 · API 1 与 API 2
 
 桌面端负责页面、用户选择和刷新时机。Core 负责清单发现和进程生命周期。Sdk 提供可序列化数据结构和 Worker.Run 帮助方法。Storage 与 Rally 是两个独立的参考实现。
 
@@ -43,9 +43,9 @@ return Worker.Run(q => new Result(1, $"当前库中有 {q.Games.Length} 款游�
 
 插件只返回数据，界面由宿主统一绘制。
 
-## 会话插件
+## API 1 会话插件
 
-参考 src/Plugins/Session。清单 Scope 设为 session，可用 GameIds 字符串数组限定适用的游戏 ID。省略时适用于全部游戏。全局开启并且游戏详情没有停用时，每个运行的游戏与插件组合拥有独立子进程。
+参考 src/Plugins/Calendar。清单 Scope 设为 session，可用 GameIds 字符串数组限定适用的游戏 ID。省略时适用于全部游戏。全局开启并且游戏详情没有停用时，每个运行的游戏与插件组合拥有独立子进程。
 
 宿主发送一行 Query，仅包含当前游戏，Folder 为空，保持标准输入打开。插件每秒输出一行 Result 并刷新缓冲区。每行最多 65536 字符，含 1 到 6 个指标，标签和值分别最多 24 和 48 字符。宿主按顺序合并指标，空间不足时截断，请优先输出关键数据。
 
@@ -53,3 +53,47 @@ return Worker.Run(q => new Result(1, $"当前库中有 {q.Games.Length} 款游�
 ## 离线目录
 
 内置插件在 plugins 下，可选插件在 catalog 下。此版可选目录只识别随包提供的 Break 和 Calendar。其他插件放在 plugins 目录中，在插件中心确认来源后启用。参考 src/Plugins/Calendar 使用 StreamWorker.Run 每秒发送一个指标。第三方会话指标在 HUD 的其他插件组件中合并展示。
+
+## API 2 会话插件
+
+参考 src/Plugins/Session 和 src/Plugins/Break。新插件可按下例声明。API 1 继续用于 library、report 以及旧的单向 session。两种版本的会话插件均可通过 GameIds 限定游戏。
+
+```json
+{
+  "Id": "MyTimer",
+  "Name": "自定义计时",
+  "Description": "显示本次游玩的分钟数",
+  "Api": 2,
+  "Scope": "session",
+  "Domains": ["activity"],
+  "Requires": ["core.session"],
+  "Optional": ["wellbeing.break"],
+  "Provides": ["example.minutes"]
+}
+```
+
+能力名称使用小写英文标识符，分段用点连接，可含数字、下划线、连字符。每个名称最多 80 个字符。输入和输出共最多 48 个名称，不能重复。core. 前缀由宿主保留。Domains 是分类标签，API 1 也可声明，但只有 API 2 支持输入输出能力声明。
+
+1. 宿主按游戏过滤未启用、未安装及不匹配的插件。两个提供者争用同一能力时两者都被阻止。仅必需依赖参与拓扑排序。可选依赖缺失时仍会启动。
+2. 标准输入首行是 Query，Api 为 2，Games 仅含当前游戏，Folder 为空。此后宿主每次发送一行 Snapshot，插件回一行 Reply。响应后约 1 秒请求下一次。首行 Query 不需要响应。收到 EOF 应退出。
+3. Snapshot.Frames 仅包含声明的输入。必需输入尚无值时宿主暂停请求、清空上次输出并显示等待状态。可选输入可能缺席。每个 Frame 带 Version（当前为 1）、GameId、SessionId、Source、Sequence、ElapsedMs 和 Data。Sequence 在一个游戏会话内递增，重复读取缓存可能得到相同序号。
+4. Data 和 Reply.Outputs 的元素都是 Signal。Topic 是能力名，Value 是 JSON 对象，Quality 为 0 实测、1 推导或 2 不完整。宿主设置来源和时间。一次响应替换该插件上一批全部输出。空数组撤销全部输出。未声明或重复输出会使本次插件实例停止。
+5. Reply.Display 是 Api 为 2 的 Result。整行最多 65536 字符，显示指标沿用 API 1 会话限制。请求超过 5 秒或协议错误会清除该来源。每次只保留最新值，不保证中间帧全部送达。
+
+```csharp
+using GamePilot.Sdk;
+return SnapshotWorker.Run(batch =>
+{
+    var clock = batch.Get<SessionClock>(Topics.Clock)!;
+    long minutes = clock.ElapsedMs / 60000;
+    return new Reply(
+        new Result(2, "计时", [new Metric("分钟", minutes.ToString())]),
+        [Signal.From("example.minutes", new { minutes }, SampleQuality.Derived)]);
+});
+```
+
+## 驾驶样本契约
+
+driving.telemetry 对应 DrivingSample。SpeedMps 是非负米每秒，Throttle 和 Brake 范围为 0 至 1，Steering 为 -1 至 1，StagePositionM 是相对起点的有符号米数。所有字段可为空。缺失信息不能用于推断玩家没有操作。
+
+离线适配器按列名读取数字 CSV，t 为赛段秒数，要求至少存在 kmh 或 brake 列，另支持 gas、steer、d。t 可重复但不能倒退。空字段表示未知。界面限制单文件 64 MiB，处理结果仅在当前窗口保留。可以在测试命令末尾追加一个或多个本地 CSV 文件路径，复用同一套回放代码。请勿把实跑数据提交到公开仓库。

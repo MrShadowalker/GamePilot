@@ -3,5 +3,8 @@
   "Name": "日历时钟",
   "Description": "在 HUD 中显示本地日期和星期。",
   "Scope": "session",
-  "Api": 1
+  "Api": 1,
+  "Domains": [
+    "activity"
+  ]
 }

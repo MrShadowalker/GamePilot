@@ -23,7 +23,7 @@ partial class Shell
             row.Children.Add(Text(p.Info.Name, 17, fg, true, 12));
             row.Children.Add(Text(!installed ? "可选组件" : On(p) ? "已启用" : "已停用", 13, installed && On(p) ? lime : sub, false, 16)); stack.Children.Add(row);
             stack.Children.Add(Gap(8)); stack.Children.Add(Text(p.Info.Description, 13, sub));
-            stack.Children.Add(Gap(8)); stack.Children.Add(Text((p.Info.Scope == "session" ? "游戏会话   ·   HUD" : "按需读取") + "    /    " + p.Info.Id, 12, sub));
+            stack.Children.Add(Gap(8)); stack.Children.Add(Text(Describe(p.Info) + "    /    " + p.Info.Id, 12, sub));
             var tools = Row();
             if (installed) Append(tools, ActionBtn("管理", () => Go("插件中心")));
             if (optional && !conflict) Append(tools, ActionBtn(installed ? "卸载" : "安装", () => Register(p), !installed));

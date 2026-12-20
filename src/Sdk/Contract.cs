@@ -4,7 +4,8 @@ public record Game(string Id, string Name, string Folder, long Bytes, long LastP
 public record Query(int Api, Game[] Games, string? Report = null);
 public record Metric(string Label, string Value, double? Fraction = null);
 public record Result(int Api, string Summary, Metric[] Metrics);
-public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null);
+public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null,
+    string[]? Domains = null, string[]? Provides = null, string[]? Requires = null, string[]? Optional = null);
 
 public static class Worker
 {

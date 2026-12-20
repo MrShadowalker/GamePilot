@@ -4,6 +4,14 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
+## v0.4.0 · 插件能力与数据分发
+
+[架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
+
+游戏详情页展示会话插件的依赖状态，插件中心列出能力声明。游玩计时和休息提醒使用同一个游戏会话时钟。关闭其中一个不会重置另一个的时钟。API 1 插件保持原有通信方式。
+
+在 DiRT Rally 2.0 详情中选择「读取 CSV」可本地分析已保存的 Rally Pilot 样本。显示帧数、最高速度和刹车输入超过 5% 的有效样本占比。比例按样本计数，不代表制动时长或驾驶评分。未采集的指标显示未知。该操作不启动采集，不写回档案。
+
 ## 快速开始
 
 需要 Windows x64 和 .NET 8 Desktop Runtime。使用发布包时完整解压，保留 plugins 和 catalog 目录，运行 GamePilot.exe。升级前先从托盘退出旧版。同一 Windows 会话只允许运行一个实例。
@@ -45,10 +53,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。原 Rally Pilot 独立运行，不�
 ```powershell
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.3.1"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.4.0"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.3.1，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.4.0，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 
@@ -58,8 +66,13 @@ src/
     Pages/        游戏库、详情、数据中心、市场和 HUD 编辑器
   Core/           游戏识别、插件管理和组件布局
     Activity/     时长记录与存储
+    Runtime/      依赖规划、会话进程、数据分发
+    Adapters/     离线 CSV 适配与回放
+    Analytics/    公共序列统计
+    Domains/      驾驶等领域规则
   Plugins/        各插件的独立项目
-  Sdk/            数据协议和插件运行辅助
+  Sdk/            插件运行辅助
+    Contracts/    版本化帧、会话及驾驶数据契约
 tests/Checks/     本地集成检查
 docs/             开发说明
 ```

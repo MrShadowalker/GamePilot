@@ -3,5 +3,17 @@
   "Name": "休息提醒",
   "Description": "每游玩 45 分钟提醒休息 5 分钟，循环显示倒计时。",
   "Scope": "session",
-  "Api": 1
+  "Api": 2,
+  "Domains": [
+    "wellbeing"
+  ],
+  "Requires": [
+    "core.session"
+  ],
+  "Provides": [
+    "wellbeing.break"
+  ],
+  "Optional": [
+    "activity.elapsed"
+  ]
 }

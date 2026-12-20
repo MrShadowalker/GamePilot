@@ -17,7 +17,7 @@ public static class Plugins
                 var file = Path.Combine(dir, "plugin.json");
                 if (!File.Exists(file)) continue;
                 var meta = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(file));
-                if (meta?.Api != 1 || meta.Id != Path.GetFileName(dir) || meta.Scope is not ("report" or "library" or "session") ||
+                if (meta == null || !CapabilityPlan.Valid(meta) || meta.Id != Path.GetFileName(dir) || meta.Scope is not ("report" or "library" or "session") ||
                    !System.Text.RegularExpressions.Regex.IsMatch(meta.Id, "^[A-Za-z][A-Za-z0-9_-]{0,47}$") || string.IsNullOrEmpty(meta.Name)) continue;
                 var binary = Path.Combine(dir, "GamePilot." + meta.Id + ".exe");
                 if (File.Exists(binary)) list.Add(new(meta, binary));
