@@ -65,7 +65,7 @@ partial class Shell : Window
     List<Game> games = [];
     Forms.NotifyIcon? tray;
     CancellationTokenSource token = new();
-    string page = "首页", filter = "", view = "全部", warning = "";
+    string page = "首页", filter = "", warning = "";
     bool closing, busy;
     public Shell(bool test)
     {
@@ -151,7 +151,7 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.3.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.3.1    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     public async Task Preview(string folder)
     {
@@ -176,11 +176,11 @@ partial class Shell : Window
             Go("游戏库");
             Star(first).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (!prefs.Stars.Contains(first.Id)) throw new InvalidOperationException("Favorite failed");
-            view = "收藏"; Go("游戏库");
+            prefs.Catalog.Favorites = true; Go("游戏库");
             if (((System.Windows.Controls.Primitives.UniformGrid)body.Children[^1]).Children.Count != 1) throw new InvalidOperationException("Filter failed");
             filter = Guid.NewGuid().ToString("N"); Go("游戏库");
             if (((System.Windows.Controls.Primitives.UniformGrid)body.Children[^1]).Children.Count != 0) throw new InvalidOperationException("Search failed");
-            view = "全部"; filter = ""; prefs.Stars.Clear();
+            prefs.Catalog.ClearFilters(); filter = ""; prefs.Stars.Clear();
         }
         prefs.Disabled.Add("Rally"); Go("插件中心"); await Refresh();
         if (results.ContainsKey("Rally")) throw new InvalidOperationException("Disable failed");

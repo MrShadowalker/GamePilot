@@ -2,28 +2,6 @@ using System.Windows.Controls.Primitives;
 namespace GamePilot;
 partial class Shell
 {
-    void Catalog()
-    {
-        var bar = Row(); var list = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 20, -6, 0) };
-        var search = new TextBox { Text = filter, Width = 210, FontSize = 14, Foreground = Brush(fg), Background = Brush(hover), BorderThickness = new(0), CaretBrush = Brush(lime), VerticalContentAlignment = VerticalAlignment.Center, Height = 35, ToolTip = "按游戏名搜索" };
-        var count = Text("", 13, sub);
-        void Fill()
-        {
-            list.Children.Clear();
-            var subset = games.Where(g => g.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) && (view == "全部" || view == "收藏" && prefs.Stars.Contains(g.Id) || view == "本地添加" && g.Local));
-            foreach (var g in subset) list.Children.Add(Tile(g, true));
-            count.Text = list.Children.Count == 0 ? "没有匹配的游戏" : list.Children.Count + " 款";
-        }
-        var field = Row(); field.Children.Add(Glyph("\uE721", sub, 15));
-        var fieldGrid = new Grid(); fieldGrid.Children.Add(search);
-        var placeholder = Text("搜索游戏", 13, sub, false, 4); placeholder.IsHitTestVisible = false;
-        placeholder.Visibility = filter == "" ? Visibility.Visible : Visibility.Hidden; fieldGrid.Children.Add(placeholder);
-        search.TextChanged += (_, _) => placeholder.Visibility = search.Text == "" ? Visibility.Visible : Visibility.Hidden;
-        Append(field, fieldGrid); bar.Children.Add(Box(field, hover, 8, 3));
-        search.TextChanged += (_, _) => { filter = search.Text; Fill(); };
-        foreach (var s in new[] { "全部", "收藏", "本地添加" }) Append(bar, Button(Text(s, 13, view == s ? lime : sub), () => { view = s; Render(); }, view == s ? "#293229" : side));
-        body.Children.Add(Pair(bar, count)); body.Children.Add(list); Fill();
-    }
     void Launch(Game g)
     {
         try
@@ -52,7 +30,7 @@ partial class Shell
         if (f.ShowDialog(this) != true) return;
         if (prefs.Manual.Any(g => string.Equals(g.Folder, f.FileName, StringComparison.OrdinalIgnoreCase))) { notice.Text = "游戏已经在库中"; return; }
         prefs.Manual.Add(new("local-" + Guid.NewGuid().ToString("N"), Path.GetFileNameWithoutExtension(f.FileName), f.FileName, 0, 0, false, true));
-        Save(); view = "本地添加"; filter = ""; page = "游戏库"; _ = Refresh();
+        ClearCatalog(GameSource.Local); page = "游戏库"; _ = Refresh();
     }
     void Details(Game g) { selected = g.Id; Go("游戏详情"); }
     bool CanReport() => plugins.Any(p => p.Info.Id == "Rally" && On(p)) && File.Exists(Path.Combine(prefs.ReportFolder, "index.html"));
@@ -138,7 +116,7 @@ partial class Shell
         }));
         Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
         Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.3.0     ·     Windows x64     ·     本地运行", 13, sub));
+        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.3.1     ·     Windows x64     ·     本地运行", 13, sub));
         body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
     }
 }

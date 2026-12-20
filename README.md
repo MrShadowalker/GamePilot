@@ -13,6 +13,10 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 3. 在 HUD 管理中选择组件、顺序和每行数量，切换到显示样式调整位置、背景、颜色及缩放。预览使用示例数值。游戏在前台且组件有数据时才显示，适合窗口及无边框模式。独占全屏或无法确定程序路径时可能不显示。
 4. 关闭窗口默认收进托盘，仍可检测游戏。完全退出后停止检测和计时。程序不注册开机自启。
 
+## 游戏库排序和筛选
+
+选择最近游玩、累计时长、名称或占用空间，再点同一项可反向排序。缺少时间或容量信息的游戏排在最后。累计时长只统计 GamePilot 本机记录。可组合来源、收藏、运行状态和多个搜索词。筛选和排序自动保存，搜索词只在当次运行保留。清空筛选会保留排序。
+
 ## 数据中心
 
 按最近 7 天、30 天或全部历史查看时长、会话、活跃天数和游戏排行。全部历史视图中的图表展示最近 30 天。每款游戏详情展示今日和累计时长。
@@ -41,10 +45,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。原 Rally Pilot 独立运行，不�
 ```powershell
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.3"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.3.1"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.3，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.3.1，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 
@@ -61,3 +65,7 @@ docs/             开发说明
 ```
 
 本机验证材料、开发环境、个人记录、快捷方式和构建输出不进入仓库。
+
+## 许可证
+
+GamePilot 原创代码和随附文档采用 [MIT 许可证](LICENSE)。分发时请保留版权和许可声明。游戏本体、商标、封面、独立的 Rally Pilot 和第三方插件不包含在本项目授权范围内。

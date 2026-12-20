@@ -91,6 +91,7 @@ try
 
         Poll(); Check(live.Count == 0, "observed exit stops session");
     }
+    CatalogChecks.Run(dir,Check);
     await ActivityChecks.Run(dir, output, Check);
     Console.WriteLine($"{tests} checks passed");
 }

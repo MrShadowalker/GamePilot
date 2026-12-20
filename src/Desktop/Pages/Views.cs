@@ -116,7 +116,7 @@ partial class Shell
         Append(buttons, ActionBtn(g.Id == "690790" && CanReport() ? "训练报告" : "游戏目录", () => { if (g.Id == "690790" && CanReport()) Report(); else OpenFolder(g); }));
         if (!g.Running) Append(buttons, ActionBtn("游戏详情", () => Details(g))); Append(buttons, Star(g)); info.Children.Add(buttons); hero.Children.Add(info); body.Children.Add(hero);
         var pinned = games.Where(x => prefs.Stars.Contains(x.Id)).ToList();
-        Section(pinned.Count > 0 ? "我的收藏" : "最近玩过", "全部游戏  " + games.Count, () => { view = "全部"; filter = ""; Go("游戏库"); });
+        Section(pinned.Count > 0 ? "我的收藏" : "最近玩过", "全部游戏  " + games.Count, () => { ClearCatalog(); Go("游戏库"); });
         var grid = new UniformGrid { Columns = 4, Rows = 1, Margin = new Thickness(-6, 0, -6, 0) };
         foreach (var item in (pinned.Count > 0 ? pinned : games.Skip(1).Where(x => x.LastPlayed > 0)).Take(4)) grid.Children.Add(Tile(item, false));
         if (grid.Children.Count == 0) body.Children.Add(Text("在游戏库中点亮星标，将常玩的游戏固定到这里。", 14, sub)); else body.Children.Add(grid);
@@ -127,14 +127,15 @@ partial class Shell
         bool star = prefs.Stars.Contains(g.Id);
         return Small(star ? "\uE735" : "\uE734", star ? "取消收藏" : "加入收藏", () => { if (!prefs.Stars.Remove(g.Id)) prefs.Stars.Add(g.Id); Save(); Render(); }, star);
     }
-    FrameworkElement Tile(Game g, bool full)
+    FrameworkElement Tile(Game g, bool full, long seconds = 0)
     {
         var tile = new StackPanel();
         var cover = Cover(g, false); cover.Height = full ? 123 : 114;
         if (Art(g, "library_header") == null && Art(g, "library_600x900") == null) cover.Child = Text(g.Name, 15, fg, true, 12);
         tile.Children.Add(cover); tile.Children.Add(Gap(10));
         var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); caption.Children.Add(Text(Played(g), 12, g.Running ? lime : sub));
+        caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); var detail = full ? prefs.Catalog.Sort switch { GameSort.Size => g.Bytes > 0 ? $"{g.Bytes / 1073741824d:N1} GiB" : "大小未知", GameSort.Hours => PlayHistory.Duration(seconds), GameSort.Name => g.Local ? "本地添加" : "Steam", _ => Played(g) } : Played(g);
+        caption.Children.Add(Text((g.Running && detail != "正在运行" ? "●  " : "") + detail, 12, g.Running ? lime : sub));
         var outer = new Grid { Margin = new Thickness(6, 0, 6, full ? 22 : 0) };
         if (full) caption.Margin = new Thickness(0, 0, 42, 0);
         tile.Children.Add(caption);

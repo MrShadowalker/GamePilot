@@ -6,6 +6,7 @@ namespace GamePilot.Core;
 
 public class Preferences
 {
+    public CatalogQuery Catalog { get; set; } = new();
     public HashSet<string> Installed { get; set; } = [];
     public bool Detect { get; set; } = true;
     public OverlayOptions Hud { get; set; } = new();
@@ -20,6 +21,7 @@ public class Preferences
     {
         if (!File.Exists(file)) return new();
         var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file)) ?? throw new InvalidDataException();
+        p.Catalog ??= new();
         if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
         return p;
     }
