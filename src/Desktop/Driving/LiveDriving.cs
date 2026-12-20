@@ -71,10 +71,10 @@ partial class Shell
 
     static void AddTelemetry(Dictionary<string, string> values, DrivingSample sample)
     {
-        values["车速"] = $"{sample.SpeedMps * 3.6:F0} km/h";
-        values["油门"] = $"{sample.Throttle:P0}";
-        values["制动"] = $"{sample.Brake:P0}";
-        values["转向"] = sample.Steering is not double s ? "未知" : Math.Abs(s) < .01 ? "中" : (s < 0 ? "左" : "右") + Math.Abs(s).ToString("P0");
+        if (sample.SpeedMps != null) values["车速"] = $"{sample.SpeedMps * 3.6:F0} km/h";
+        if (sample.Throttle != null) values["油门"] = $"{sample.Throttle:P0}";
+        if (sample.Brake != null) values["制动"] = $"{sample.Brake:P0}";
+        if (sample.Steering is double s) values["转向"] = Math.Abs(s) < .01 ? "中" : (s < 0 ? "左" : "右") + Math.Abs(s).ToString("P0");
         if (sample.StagePositionM is double metres) values["赛段距离"] = $"{metres / 1000:F2} km";
     }
     void PublishCaptures()

@@ -23,7 +23,7 @@ partial class Shell
         body.Children.Add(Spotlight(g,true));
         GameStats(g);
         if (!g.Local) Line("成就与攻略", "查看当前账号的本机进度、解锁条件和攻略。", ActionBtn("查看成就", () => OpenAchievements(g.Id)));
-        Section("游戏专属设置", "HUD 管理", () => Go("HUD 管理"));
+        Section("游戏专属设置", "配置本游戏 HUD", () => OpenHud(g));
         Line("GamePilot HUD", Detect.Rally(g) ? "默认隐藏，保留 Rally Pilot 独立导航。" : !prefs.Hud.Enabled || !prefs.Detect ? "全局 HUD 或自动识别已关闭。" : "仅在游戏窗口位于前台时显示。", Choice(["默认", "显示", "隐藏"], profile.Hud == null ? 0 : profile.Hud == true ? 1 : 2, i => profile.Hud = i == 0 ? null : i == 1));
         var plan = CapabilityPlan.Resolve(g.Id, plugins.Where(On), profile, DrivingFeed);
         foreach (var p in plugins.Where(p => p.Info.Scope == "session" && (p.Info.GameIds == null || p.Info.GameIds.Contains(g.Id))))
@@ -33,9 +33,9 @@ partial class Shell
         }
         if (GamePilot.Core.Adapters.DrivingSource.For(g) is { } source) TelemetryLine(g, source);
         if (GamePilot.Core.Adapters.DrivingSource.Supports(g)) Line("驾驶中心", "选择玩家，分析已完成的驾驶记录或导入其他游戏的标准数据。", ActionBtn("驾驶分析", () => { driveGame = GamePilot.Core.Adapters.DrivingSource.For(g)?.Id ?? (Detect.Rally(g) ? "690790" : g.Id); driverFilter = null; runKey = null; Go("驾驶中心"); }));
-        if (g.Id == "690790" && results.TryGetValue("Rally", out var data))
+        if (g.Id == "690790" && RallyEnabled && results.TryGetValue("Rally", out var data))
         {
-            Section("Rally Pilot   /   只读训练报告", "插件中心", () => Go("插件中心"));
+            Section("Rally Pilot   /   只读训练报告", "查看训练报告", Report);
             var metrics = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
             foreach (var m in data.Metrics.Take(3))
             {
@@ -48,23 +48,41 @@ partial class Shell
     int hudTab;
     void HudPage()
     {
-        var o = prefs.Hud;
         var backdrop = new Grid { Height = 206 };
-        var g = games.FirstOrDefault(x => x.Running) ?? games.FirstOrDefault(x => x.Id == selected) ?? games.FirstOrDefault();
+        var g = HudSelection();
+        HudPicker(g);
+        var o = HudPlan.Copy(HudPlan.Layout(prefs,g));
+        void Commit(Action action) { action(); SaveLayout(g,o); }
+        StackPanel Options(string[] labels,int index,Action<int> set) =>
+            HudChoices(labels,index,i=>Commit(()=>set(i)));
         if (g != null) backdrop.Children.Add(Cover(g, true));
         backdrop.Children.Add(new Border { Background = Fade("#70101418", "#20101418", 90), CornerRadius = new(16) });
-        var badge = Box(Text("效果预览", 12, fg, true), "#A0101418", 8, 8); badge.VerticalAlignment = VerticalAlignment.Top; badge.HorizontalAlignment = HorizontalAlignment.Left; badge.Margin = new(14); backdrop.Children.Add(badge);
+        var badge = Box(Text("模拟数据", 12, fg, true), "#A0101418", 8, 8); badge.VerticalAlignment = VerticalAlignment.Top; badge.HorizontalAlignment = HorizontalAlignment.Left; badge.Margin = new(14); backdrop.Children.Add(badge);
         var example = HudText(g, true); var demo = Strip(o, example.Length == 0 ? "请添加可用组件" : example);
         demo.VerticalAlignment = o.Position switch { 0 => VerticalAlignment.Top, 2 => VerticalAlignment.Bottom, _ => VerticalAlignment.Center };
-        demo.Margin = new(0, o.Position == 1 ? 24 : 13, 0, 18); backdrop.Children.Add(demo);
+        demo.Margin = new(0, o.Position == 1 ? 24 : 43, 0, 18); backdrop.Children.Add(demo);
         body.Children.Add(backdrop); body.Children.Add(Gap(16));
-        Line("全局 HUD", prefs.Detect ? "适用于窗口及无边框模式。游戏详情可单独关闭。" : "请先在设置中开启自动识别。", Choice(["开启", "关闭"], o.Enabled ? 0 : 1, i => o.Enabled = i == 0));
-        body.Children.Add(Choice(["组件编排", "显示样式"], hudTab, i => hudTab = i)); body.Children.Add(Gap(12));
-        if (hudTab == 0) { WidgetControls(o); return; }
-        Line("位置", "跟随游戏窗口，切到其他应用时隐藏。", Choice(["顶部居中", "中下方", "底部居中"], o.Position, i => o.Position = i));
-        Line("背景不透明度", "仅调整底色，文字保持清晰。", Choice(["0%", "30%", "55%", "80%", "100%"], Array.IndexOf(new[] { 0, 30, 55, 80, 100 }, o.Alpha), i => o.Alpha = new[] { 0, 30, 55, 80, 100 }[i]));
-        Line("大小", "图标与文字同步缩放。", Choice(["75%", "90%", "100%", "125%"], Array.IndexOf(new[] { 75, 90, 100, 125 }, o.Scale), i => o.Scale = new[] { 75, 90, 100, 125 }[i]));
-        Line("强调色", "用于 HUD 的状态图标。", Choice(["青柠", "冰蓝", "暖橙", "白色"], o.Tint, i => o.Tint = i));
-        Line("恢复默认", "只重置全局 HUD 样式和开关。", ActionBtn("重置", () => Change(() => prefs.Hud = new())));
+        Line("全局 HUD",prefs.Detect ? "关闭后所有游戏的 GamePilot 浮层都将隐藏。" : "游戏识别已关闭，请先开启游戏识别。",
+            Switch(prefs.Hud.Enabled,()=> { prefs.Hud.Enabled=!prefs.Hud.Enabled; Save(); Render(); }));
+        if (g!=null)
+        {
+            var profile=prefs.For(g.Id);
+            string hint=Detect.Rally(g) ? "默认隐藏，保留 Rally Pilot 独立导航。开启后叠加低频数据。" : "默认跟随全局开关，仅在游戏位于前台时显示。";
+            Line("本游戏显示",hint,HudChoices(["默认","显示","隐藏"],profile.Hud is null ? 0 : profile.Hud.Value ? 1 : 2,
+                i=>{profile.Hud=i==0 ? null : i==1; Save(); Render();}));
+        }
+        var tabs=HudChoices(["组件编排","显示样式"],hudTab,i=>{hudTab=i; Render();});
+        if (g!=null) Append(tabs,ActionBtn("按类型推荐",()=>SaveLayout(g,HudPlan.Recommend(g,o,HudModules(g,o)))));
+        body.Children.Add(Pair(tabs,ActionBtn(g==null ? "重置通用布局" : "恢复跟随通用布局",()=>{
+            if (g==null) prefs.Hud=new(){ Enabled=prefs.Hud.Enabled };
+            else prefs.For(g.Id).Layout=null;
+            Save(); Render();
+        })));
+        body.Children.Add(Gap(12));
+        if (hudTab == 0) { WidgetControls(o,g,Commit); return; }
+        Line("位置", "跟随游戏窗口，切到其他应用时隐藏。", Options(["顶部居中", "中下方", "底部居中"], o.Position, i => o.Position = i));
+        Line("背景不透明度", "仅调整底色，文字保持清晰。", Options(["0%", "30%", "55%", "80%", "100%"], Array.IndexOf(new[] { 0, 30, 55, 80, 100 }, o.Alpha), i => o.Alpha = new[] { 0, 30, 55, 80, 100 }[i]));
+        Line("大小", "图标与文字同步缩放。", Options(["75%", "90%", "100%", "125%"], Array.IndexOf(new[] { 75, 90, 100, 125 }, o.Scale), i => o.Scale = new[] { 75, 90, 100, 125 }[i]));
+        Line("强调色", "用于 HUD 的状态图标。", Options(["青柠", "冰蓝", "暖橙", "白色"], o.Tint, i => o.Tint = i));
     }
 }

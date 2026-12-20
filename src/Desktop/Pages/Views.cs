@@ -65,16 +65,18 @@ partial class Shell
         notice.MaxWidth=210;
         notice.ToolTip=notice.Text;
         if (notice.Parent is Panel old) old.Children.Remove(notice); var tools = Row(); tools.Children.Add(notice);
-        if (page != "设置")
+        if (page is not ("设置" or "训练报告"))
         {
         Append(tools, Small("\uE72C", "重新扫描游戏和插件数据", () => _ = Refresh()));
         Append(tools, ActionBtn("添加游戏", AddGame, false, "\uE710"));
         }
+        if (page=="驾驶中心" && RallyEnabled && SelectedNative==null)
+            Append(tools,ActionBtn("训练报告",Report));
         var head = Pair(PageTitle(page switch { "成就攻略" or "驾驶中心" => "数据中心", "插件市场" => "插件中心", _ => page }), tools); body.Children.Add(head); body.Children.Add(Gap(18));
         if (warning != "") { body.Children.Add(Text(warning, 13, "#FFC974")); body.Children.Add(Gap(12)); }
         if (page is "驾驶中心" or "成就攻略" or "数据中心") DataTabs();
         if (page is "插件市场" or "插件中心") PluginTabs();
-        switch (page) { case "成就攻略": Achievements(); break; case "首页": Home(); break; case "游戏库": Catalog(); break; case "驾驶中心": DrivingPage(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
+        switch (page) { case "成就攻略": Achievements(); break; case "首页": Home(); break; case "游戏库": Catalog(); break; case "训练报告": TrainingPage(); break; case "驾驶中心": DrivingPage(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
     }
     void Section(string title, string more, Action go)
     {

@@ -20,7 +20,7 @@ partial class Shell
         }
         Link("首页", "\uE80F");
         Link("游戏库", "\uE7FC", page == "游戏详情");
-        Link("数据中心", "\uE9D9", page == "驾驶中心" && !prefs.PinDriving || page == "成就攻略" && !prefs.PinAchievements);
+        Link("数据中心", "\uE9D9", page == "训练报告" || page == "驾驶中心" && !prefs.PinDriving || page == "成就攻略" && !prefs.PinAchievements);
         Link("插件中心", "\uE74C", page == "插件市场");
         Link("HUD 管理", "\uE7F4");
         Link("设置", "\uE713");
@@ -35,6 +35,7 @@ partial class Shell
     void Navigate(string name)
     {
         if (name == "设置" && page != "设置" && release != null) { OpenSettings(SettingsArea.Updates); return; }
+        if (name == "HUD 管理") { OpenHud(null); return; }
         if (name == "驾驶中心") { driveGame = driverFilter = runKey = null; }
         if (name == "成就攻略") { OpenAchievements(null); return; }
         Go(name);

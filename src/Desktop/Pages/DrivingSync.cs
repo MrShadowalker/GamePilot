@@ -27,7 +27,8 @@ partial class Shell
         heartbeat.Tick += async (_, _) =>
         {
             var lease = sessions.Subscription(RallyBridge.GameId);
-            if (lease == null && (page != "驾驶中心" || !IsVisible || WindowState == WindowState.Minimized) || closing || !RallyEnabled || readingPulse) return;
+            bool rallyHud = prefs.Hud.Enabled && games.Any(g=>g.Running && Detect.Rally(g) && Detect.Show(g,prefs));
+            if (!rallyHud && lease == null && (page != "驾驶中心" || !IsVisible || WindowState == WindowState.Minimized) || closing || !RallyEnabled || readingPulse) return;
             readingPulse = true;
             try
             {

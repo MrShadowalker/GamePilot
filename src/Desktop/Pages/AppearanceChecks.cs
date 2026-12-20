@@ -35,6 +35,7 @@ partial class Shell
 
     async Task CheckPageChanges(string folder)
     {
+        await CheckGamePages(folder);
         PreviewMark(folder,false);
         PreviewMark(folder,true);
         var image=new RenderTargetBitmap(460,215,96,96,PixelFormats.Pbgra32);

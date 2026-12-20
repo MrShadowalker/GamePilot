@@ -12,12 +12,16 @@ public sealed class OverlayOptions
     public List<string> Order { get; set; } = [];
     public int Columns { get; set; } = 3;
     public HashSet<string> Hidden { get; set; } = ["今日", "累计", "游戏"];
+    public bool AchievementProgress { get; set; }
+    public bool Weekly { get; set; }
+    public bool TodaySessions { get; set; }
     public bool Clock { get; set; } = true;
     public bool Duration { get; set; } = true;
 }
 public sealed class Profile
 {
     public bool? Hud { get; set; }
+    public OverlayOptions? Layout { get; set; }
     public HashSet<string> Off { get; set; } = [];
 }
 public static class Detect

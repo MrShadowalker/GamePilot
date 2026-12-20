@@ -34,7 +34,7 @@ public class Preferences
     {
         if (p == null || p.Manual?.Any(g => g == null || string.IsNullOrEmpty(g.Id) || g.Name == null) == true) throw new InvalidDataException();
         p.Catalog ??= new();
-        if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
+        if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null || x.Layout is { Hidden:null }) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
         return p;
     }
     public void Save(string file)

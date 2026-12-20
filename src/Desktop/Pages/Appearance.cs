@@ -114,7 +114,7 @@ partial class Shell
         {
             "首页" => "LAUNCHPAD", "游戏详情" => "OVERVIEW", "游戏库" => "LIBRARY",
             "数据中心" => "INSIGHTS", "插件中心" => "PLUGINS", "HUD 管理" => "OVERLAY",
-            "设置" => "SYSTEM", _ => ""
+            "训练报告" => "TRAINING", "设置" => "SYSTEM", _ => ""
         };
         line.Children.Add(Text(title,25,fg,true));
         Append(line,Mono("//  "+label,lime,12),15);

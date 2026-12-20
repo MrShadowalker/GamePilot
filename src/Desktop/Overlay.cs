@@ -100,10 +100,11 @@ partial class Shell
         if (pid != lastPid || image.Length == 0) { lastPid = pid; image = Detect.Image(pid); }
         var g = games.FirstOrDefault(g => g.Running && Detect.Matches(g, image));
         if (g == null || !Detect.Show(g, prefs) || !GetClientRect(h, out var r) || r.Right < 300 || r.Bottom < 160) { overlay?.Hide(); return; }
-        var o = prefs.Hud;
+        var o = HudPlan.Layout(prefs,g);
         var label = HudText(g, false); Origin pt = new(); if (label.Length == 0 || !ClientToScreen(h, ref pt)) { overlay?.Hide(); return; }
         EnsureOverlay();
-        if (lastStrip != label) { overlay.Content = Strip(o, label); lastStrip = label; overlay.UpdateLayout(); }
+        string key = $"{g.Id}|{o.Alpha}|{o.Tint}|{o.Scale}|{label}";
+        if (lastStrip != key) { overlay.Content = Strip(o, label); lastStrip = key; overlay.UpdateLayout(); }
         var handle = new WindowInteropHelper(overlay).Handle;
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(overlay);
         var child = (FrameworkElement)overlay.Content; child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

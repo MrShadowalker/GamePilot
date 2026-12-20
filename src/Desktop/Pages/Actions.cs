@@ -39,8 +39,6 @@ partial class Shell
         selected = g.Id;
         Go("游戏详情");
     }
-    bool CanReport() => plugins.Any(p => p.Info.Id == "Rally" && On(p)) && File.Exists(Path.Combine(prefs.ReportFolder, "index.html"));
-    void Report() => Open(Path.Combine(prefs.ReportFolder, "index.html"));
     void Extensions()
     {
         body.Children.Add(Text("会话插件随游戏启停，数据插件按需读取。开关只控制 GamePilot 内的插件。", 14, sub)); body.Children.Add(Gap(20));

@@ -4,6 +4,7 @@ static class ActivityChecks
 {
     public static async Task Run(string dir, string output, Action<bool, string> check)
     {
+        HudChecks.Run(dir,check);
         var time = new DateTimeOffset(new DateTime(2026, 1, 2, 23, 59, 56, DateTimeKind.Local));
         var a = new Game("a", "Test A", "", 0, 0, true);
         var b = a with { Id = "b", Name = "Test B" };
