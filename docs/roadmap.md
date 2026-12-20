@@ -4,6 +4,8 @@
 
 ## 发布节奏
 
+[产品使用统计](decisions/012-usage.md)先用模拟数据验证指标，再做本地预览、撤回和资源测试。服务端留存、删除和日志检查通过后再邀请自愿试用，暂不安排发版。
+
 按[发布节奏](decisions/008-release-cadence.md)，当前主线为 0.7.z。[0.7.1](decisions/003-upgrade.md) 验证跨版本升级，[0.7.2](decisions/004-installation.md) 改用固定入口与持久化回退，[0.7.3](decisions/005-library.md) 改进游戏库布局、搜索和封面缓存，[0.7.4](decisions/006-appearance.md) 引入双主题、封面异步加载和切页测试，[0.7.5](decisions/007-settings.md) 将设置按任务分类，[品牌标识与封面呈现](decisions/009-brand.md)、[内置训练报告与逐游戏 HUD](decisions/010-hud-reports.md) 处于开发验证阶段，后续改动先累积，再评估整批是否值得发布。先用真实签名包验证跨版本更新与回退，再持续打磨迁移、恢复、性能和界面。候选主题可分批交付，具体次版本在阶段评审时确定。
 
 | 版本或阶段 | 重点 | 验收条件 |
