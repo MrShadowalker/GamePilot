@@ -44,9 +44,12 @@ partial class Shell
 
     void SaveLayout(Game? game,OverlayOptions layout)
     {
-        if (game==null) { layout.Enabled=prefs.Hud.Enabled; prefs.Hud=layout; }
+        if(game==null) layout.Enabled=prefs.Hud.Enabled;
+        var old=game==null ? prefs.Hud : prefs.For(game.Id).Layout;
+        bool changed=Stats!=null && System.Text.Json.JsonSerializer.Serialize(old)!=System.Text.Json.JsonSerializer.Serialize(layout);
+        if (game==null) prefs.Hud=layout;
         else prefs.For(game.Id).Layout=layout;
-        Save();
+        SaveUsagePreference(Feature.HudSave,changed);
         Render();
     }
     static StackPanel HudChoices(string[] labels,int selectedIndex,Action<int> select)

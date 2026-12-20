@@ -1,7 +1,7 @@
 namespace GamePilot;
 partial class Shell
 {
-    enum SettingsArea { General, Appearance, Games, Storage, Updates }
+    enum SettingsArea { General, Appearance, Games, Storage, Privacy, Updates }
     SettingsArea settingsArea;
     static readonly (SettingsArea Area,string Name,string Icon)[] SettingsSections =
     [
@@ -9,6 +9,7 @@ partial class Shell
         (SettingsArea.Appearance,"外观","\uE790"),
         (SettingsArea.Games,"游戏与插件","\uE7FC"),
         (SettingsArea.Storage,"数据与存储","\uE7B8"),
+        (SettingsArea.Privacy,"隐私","\uE72E"),
         (SettingsArea.Updates,"软件更新","\uE895")
     ];
 
@@ -17,6 +18,7 @@ partial class Shell
         bool animate = page=="设置" && area!=settingsArea;
         settingsArea=area;
         Go("设置");
+        if(area==SettingsArea.Privacy) _=ReadUsage();
         if (animate) EnterPage();
     }
 
@@ -71,6 +73,9 @@ partial class Shell
                 SettingsHeading("个人数据");
                 Setting("本地数据目录",local,ActionBtn("打开目录",()=>Open(local)));
                 StoragePanel();
+                break;
+            case SettingsArea.Privacy:
+                UsagePanel();
                 break;
             case SettingsArea.Updates:
                 SettingsHeading("版本与下载");

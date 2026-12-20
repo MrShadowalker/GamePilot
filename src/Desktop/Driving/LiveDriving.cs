@@ -27,7 +27,7 @@ partial class Shell
             {
                 captures[source.Id] = new(source, CaptureFolder(source), file =>
                 {
-                    if (!Dispatcher.HasShutdownStarted) Dispatcher.InvokeAsync(() => IndexCapture(source, file));
+                    if (!Dispatcher.HasShutdownStarted) Dispatcher.InvokeAsync(() => IndexCapture(source, file, true));
                 });
             }
             catch (SocketException) { failures[source.Id] = $"端口 {source.Port} 不可用，请释放后重新开启采集"; }
@@ -53,16 +53,23 @@ partial class Shell
         }
     }
 
-    async Task IndexCapture(DrivingSource source, string file)
+    async Task IndexCapture(DrivingSource source, string file, bool fresh=false)
     {
         if (closing || !importingFiles.Add(file)) return;
+        var ticket=fresh ? Stats?.Generation : null;
         try
         {
             var run = await Task.Run(() => DriveImport.Read(file, source.Entry,
                 source == DrivingSource.Wrc ? "WRC 赛段片段" : "地平线 5 驾驶片段", null));
             if (closing) return;
-            if (drivers.Runs.ContainsKey(run.Key) || ChangeBook(b => b.Runs.Add(run.Key, run)))
-                File.WriteAllText(file + ".indexed", run.Key);
+            bool known=drivers.Runs.ContainsKey(run.Key);
+            bool saved=known || ChangeBook(b => b.Runs.Add(run.Key, run));
+            if(!known && Stats is {} sdk && sdk.Generation==ticket && run.Started>=sdk.Since.ToUnixTimeMilliseconds())
+            {
+                if(saved) sdk.Success(Feature.CaptureReady);
+                else sdk.Fail(Feature.CaptureReady,Failure.Storage);
+            }
+            if(saved) File.WriteAllText(file + ".indexed", run.Key);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         { syncNote = "原始片段已保留，未入档 · " + e.Message; }

@@ -14,9 +14,14 @@ partial class Shell
                 if (i >= 0) prefs.Manual[i] = g with { LastPlayed = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }; Save();
             }
             else if (uint.TryParse(g.Id, out _)) Process.Start(new ProcessStartInfo("steam://rungameid/" + g.Id) { UseShellExecute = true });
+            if(Stats is {} sdk && !g.Running && prefs.Detect && (g.Local || uint.TryParse(g.Id,out _)))
+            {
+                sdk.Attempt(Feature.LibraryLaunch);
+                launches[g.Id]=Environment.TickCount64;
+            }
             notice.Text = "已发送启动请求"; _ = Refresh();
         }
-        catch (Exception e) { Error("无法启动游戏", e); }
+        catch (Exception e) { Stats?.Fail(Feature.LibraryLaunch,Failure.Source); Error("无法启动游戏", e); }
     }
     void Open(string path)
     {
@@ -63,7 +68,7 @@ partial class Shell
                     }
                     prefs.Disabled.Remove(p.Id);
                 }
-                Save(); SyncLive(); _ = Refresh();
+                SaveUsagePreference(Feature.PluginEnable,!active && On(plugin)); SyncLive(); _ = Refresh();
             }, !active);
             if (catalog.Contains(plugin)) Append(tools, ActionBtn("卸载", () => Register(plugin)));
             Append(tools, toggle); block.Children.Add(Pair(title, tools)); block.Children.Add(Gap(6)); block.Children.Add(Text(p.Description, 13, sub)); block.Children.Add(Gap(6)); block.Children.Add(Text(Describe(p), 12, sub));

@@ -78,6 +78,9 @@ partial class Shell
             if (closing || folder != prefs.ReportFolder || !RallyEnabled) return;
             var changed = update.Runs.Where(r => drivers.Runs.GetValueOrDefault(r.Key) != r).ToList();
             if (changed.Count > 0 && !ChangeBook(book => { foreach (var run in changed) book.Runs[run.Key] = run; })) return;
+            if(Stats is {} sdk && changed.Any(r=>!snapshot.ContainsKey(r.Key) && r.Started>=sdk.Since.ToUnixTimeMilliseconds() &&
+                r.Started<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() && r.Game==RallyBridge.GameId && observedRallyStart<=r.Started))
+                sdk.Success(Feature.CaptureReady);
             syncNote = $"DR2 已连接 {update.Runs.Count} 场" + (update.Deferred > 0 ? $" · 暂缓 {update.Deferred}" : "") + (update.Failed > 0 ? $" · 异常 {update.Failed}" : "");
             pulse = await Task.Run(() => bridge.Pulse(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }

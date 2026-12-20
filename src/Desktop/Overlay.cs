@@ -25,6 +25,7 @@ partial class Shell
     {
         watch.Tick += async (_, _) =>
         {
+            if(launches.Count>0) LaunchResults();
             if (busy || scanning || !prefs.Detect || closing) return;
             scanning = true; var list = games;
             try { var live = await Task.Run(() => Detect.Running(list)); if (!busy && list == games && !closing && prefs.Detect)
@@ -36,7 +37,13 @@ partial class Shell
             catch { notice.Text = "暂时无法读取运行状态"; }
             finally { scanning = false; }
         };
-        paint.Tick += (_, _) => { try { DrawLive(); } catch { overlay?.Hide(); } };
+        paint.Tick += (_, _) =>
+        {
+            visibleHud=0;
+            try { DrawLive(); } catch { overlay?.Hide(); }
+            if(Stats is {} sdk && hudTime.Sample(visibleHud,Environment.TickCount64))
+                sdk.Success(Feature.HudVisible);
+        };
         watch.Start();
     }
     void StopLive() { SyncCaptures([]); recorder.Dispose(); Track([]); watch.Stop(); paint.Stop(); overlay?.Close(); sessions.Dispose(); }
@@ -44,18 +51,21 @@ partial class Shell
     {
         if (closing) return false;
         var next = games.Select(g => g with { Running = prefs.Detect && live.Contains(g.Id) }).OrderByDescending(g => g.Running).ThenByDescending(g => g.LastPlayed).ThenBy(g => g.Name).ToList();
-        bool changed = !games.SequenceEqual(next); games = next; SyncLive(); return changed;
+        bool changed = !games.SequenceEqual(next); games = next; LaunchResults(); UsageContext(); SyncLive(); return changed;
     }
     void SyncLive()
     {
         if (preview || closing) return;
         if (!prefs.Detect) games = games.Select(g => g with { Running = false }).ToList();
-        recorder.Sync(RallyEnabled && games.Any(g => g.Running && Detect.Rally(g) && !prefs.For(g.Id).Off.Contains("Rally")));
+        bool rallyActive=RallyEnabled && games.Any(g => g.Running && Detect.Rally(g) && !prefs.For(g.Id).Off.Contains("Rally"));
+        if(rallyActive) ObserveRallySession();
+        recorder.Sync(rallyActive);
         SyncCaptures(games);
         Track(games);
         sessions.Sync(games, plugins.Where(On), prefs, DrivingFeed);
         lastPid = -1; lastStrip = "";
-        if (games.Any(g => g.Running)) paint.Start(); else { paint.Stop(); overlay?.Hide(); }
+        if (games.Any(g => g.Running)) paint.Start();
+        else { paint.Stop(); overlay?.Hide(); hudTime.Sample(0,Environment.TickCount64); }
     }
     string SessionSummary(string id)
     {
@@ -90,15 +100,18 @@ partial class Shell
             if ((GetWindowLongW(hwnd, -20) & flags) != flags) { overlay.Close(); overlay = null; throw new InvalidOperationException("overlay styles"); }
         }
     }
+    long? observedRallyStart;
+    nint visibleHud;
     void DrawLive()
     {
         PublishCaptures();
         var state = string.Join("|", plugins.Where(p => p.Info.Scope == "session").Select(p => SessionSummary(p.Info.Id)));
         if (lastState != state) { lastState = state; if (IsVisible && page is "插件中心" or "游戏详情") Render(); }
-        if (!prefs.Hud.Enabled || !games.Any(g => g.Running && Detect.Show(g, prefs))) { overlay?.Hide(); return; }
+        if (Stats==null && (!prefs.Hud.Enabled || !games.Any(g => g.Running && Detect.Show(g, prefs)))) { overlay?.Hide(); return; }
         var h = GetForegroundWindow(); GetWindowThreadProcessId(h, out var pid);
         if (pid != lastPid || image.Length == 0) { lastPid = pid; image = Detect.Image(pid); }
         var g = games.FirstOrDefault(g => g.Running && Detect.Matches(g, image));
+        if(g!=null) Stats?.Eligible(Feature.HudVisible);
         if (g == null || !Detect.Show(g, prefs) || !GetClientRect(h, out var r) || r.Right < 300 || r.Bottom < 160) { overlay?.Hide(); return; }
         var o = HudPlan.Layout(prefs,g);
         var label = HudText(g, false); Origin pt = new(); if (label.Length == 0 || !ClientToScreen(h, ref pt)) { overlay?.Hide(); return; }
@@ -112,7 +125,8 @@ partial class Shell
         var height = (int)Math.Ceiling(child.DesiredSize.Height * dpi.DpiScaleY);
         if (height + 56 > r.Bottom || width > r.Right || GetForegroundWindow() != h) { overlay.Hide(); return; }
         var y = o.Position switch { 1 => r.Bottom * 7 / 10 - height / 2, 2 => r.Bottom - height - 28, _ => 26 };
-        SetWindowPos(handle, new IntPtr(-1), pt.X + (r.Right - width) / 2, pt.Y + y, width, height, 0x10);
+        bool positioned=SetWindowPos(handle, new IntPtr(-1), pt.X + (r.Right - width) / 2, pt.Y + y, width, height, 0x10);
         if (!overlay.IsVisible) overlay.Show();
+        if(positioned && overlay.IsVisible && GetForegroundWindow()==h) visibleHud=h;
     }
 }

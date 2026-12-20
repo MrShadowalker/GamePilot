@@ -109,17 +109,32 @@ partial class Shell
         }
         catch (Exception ex) { updateStatus = ex.Message; UpdateView(); }
     }
-    void MakeBackup()
+    async void MakeBackup()
     {
         if (preview) return;
         try
         {
             history.Flush();
-            store!.Backup();
+            var path=store!.Backup();
             notice.Text = "已创建本地备份";
             Render();
+            if(Stats is {} sdk)
+            {
+                long ticket=sdk.Generation;
+                sdk.Attempt(Feature.BackupManual);
+                try
+                {
+                    await Task.Run(()=>LocalStore.Inspect(path));
+                    if(!closing && ticket==sdk.Generation) sdk.Success(Feature.BackupManual);
+                }
+                catch
+                {
+                    if(!closing && ticket==sdk.Generation) sdk.Fail(Feature.BackupManual,Failure.Format);
+                    if(!closing) notice.Text="备份已生成，但未通过读取校验";
+                }
+            }
         }
-        catch (Exception ex) { Error("未能备份",ex); }
+        catch (Exception ex) { Stats?.Fail(Feature.BackupManual,Failure.Storage); Error("未能备份",ex); }
     }
     void RestoreBackup()
     {

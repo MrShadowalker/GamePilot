@@ -104,7 +104,12 @@ partial class Shell
             if (!hide)
             {
                 if (book?.Tips.ContainsKey(a.Id) == true)
-                    Append(actions, ActionBtn(expanded.Contains(a.Id) ? "收起攻略" : "本地攻略", () => { if (!expanded.Add(a.Id)) expanded.Remove(a.Id); Render(); }, true));
+                    Append(actions, ActionBtn(expanded.Contains(a.Id) ? "收起攻略" : "本地攻略", () => { bool opening=expanded.Add(a.Id);
+                        if(!opening) expanded.Remove(a.Id);
+                        Render();
+                        if(opening && page=="成就攻略" && Visible(a) && IsVisible && WindowState!=WindowState.Minimized &&
+                            book?.Tips.TryGetValue(a.Id,out var tip)==true && !string.IsNullOrWhiteSpace(tip))
+                            Stats?.Success(Feature.GuideRead); }, true));
                 Append(actions, ActionBtn("Steam 搜攻略", () => Community(game.Id, a.Title)));
             }
             var title = (a.Earned switch { true => "✓  ", false => "○  ", _ => "?  " }) + (hide ? "隐藏成就" : a.Title);

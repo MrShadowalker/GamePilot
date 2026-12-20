@@ -19,11 +19,13 @@ partial class Shell
         if (page!="训练报告") trainingBack=page;
         trainingDriver=null; advancedMode=null;
         Go("训练报告");
-        _=LoadTraining(start);
+        _=LoadTraining(start,true);
     }
 
-    async Task LoadTraining(long? start)
+    async Task LoadTraining(long? start,bool opened=false)
     {
+        var ticket=opened ? Stats?.Generation : null;
+        if(ticket.HasValue) Stats?.Attempt(Feature.TrainingRead);
         int id=++trainingLoad;
         string file=Path.Combine(prefs.ReportFolder,"runs.json");
         training=[]; trainingRun=null;
@@ -41,9 +43,15 @@ partial class Shell
         catch(Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
         {
             if (id!=trainingLoad) return;
+            if(Stats is {} sdk && sdk.Generation==ticket) sdk.Fail(Feature.TrainingRead,ex is UnauthorizedAccessException ? Failure.Permission : ex is IOException ? Failure.Source : Failure.Format);
             trainingStatus="未能读取 runs.json。请检查报告目录，或等 Rally Pilot 写入完成后重试。";
         }
-        if (page=="训练报告" && !closing) Render();
+        if (page=="训练报告" && !closing)
+        {
+            Render();
+            if(Stats is {} sdk && sdk.Generation==ticket && trainingRun!=null && IsVisible && WindowState!=WindowState.Minimized)
+                sdk.Success(Feature.TrainingRead);
+        }
     }
 
     static string MeasureText(double? n,string unit="",string format="0.#") =>

@@ -23,6 +23,7 @@ public sealed record LocalSnapshot(int Format, Preferences Settings, DriverBook 
 public sealed class LocalStore
 {
     static LocalStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_winsqlite3());
+    internal static void InitializeProvider() { } // Trigger the shared winsqlite3 type initializer.
     readonly string connection;
     public string Backups { get; }
     public const string Filename = "pilot.sqlite";

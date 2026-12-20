@@ -15,7 +15,11 @@ void Check(bool ok, string what)
 }
 try
 {
-    if (OperatingSystem.IsWindows()) MaintenanceTests.Run(dir, output, Check);
+    if (OperatingSystem.IsWindows())
+    {
+        await UsageChecks.Run(dir,Check);
+        MaintenanceTests.Run(dir,output,Check);
+    }
     Check(GuideBook.Load("../123") == null && GuideBook.Load("0") == null, "Unknown guide");
     var books = GuideBook.AppIds.Select(id => GuideBook.Load(id)!).ToList();
     Check(books.Count >= 19 && books.Sum(b => b.Tips.Count) >= 1809 &&
