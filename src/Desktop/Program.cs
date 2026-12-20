@@ -236,9 +236,10 @@ partial class Shell : Window
         else prefs = new Preferences();
         await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "常规设置" })
         {
-            if (item == "非驾驶详情")
+            if (item == "常规设置") { generalSettings = true; Go("设置"); generalSettings = false; }
+            else if (item == "非驾驶详情")
             {
                 var other = games.FirstOrDefault(g => g.Id == "2215430") ?? games.FirstOrDefault(g => !GamePilot.Core.Adapters.DrivingSource.Supports(g));
                 if (other == null) continue;

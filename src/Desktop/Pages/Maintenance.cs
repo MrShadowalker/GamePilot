@@ -18,6 +18,7 @@ partial class Shell
             if (downloaded == null && prefs.DownloadUpdates) _ = Download(true);
             else if (downloaded != null && prefs.InstallUpdates) Install();
         };
+        if (updateArgs != null && !rollback) _ = CacheAction(true,true);
         if (prefs.CheckUpdates && !rollback) _ = CheckRelease(true);
     }
     static bool IsRunning(string name)
@@ -67,12 +68,15 @@ partial class Shell
             var info = release;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token.Token);
             limit.CancelAfter(TimeSpan.FromMinutes(15));
+            downloadPercent = 0;
             transfer = limit;
             UpdateView();
             var progress = new Progress<long>(bytes =>
             {
                 if (transfer != limit || closing) return;
                 updateStatus = $"正在下载 v{info.Version}    {bytes * 100d/info.Size:F0}%    {bytes/1048576d:F2} / {info.Size/1048576d:F2} MB";
+                downloadPercent = bytes * 100d/info.Size;
+                if (downloadBar != null) downloadBar.Value = downloadPercent;
                 if (statusLabel != null) statusLabel.Text = updateStatus;
             });
             downloaded = await Task.Run(() => ReleaseFeed.Fetch(info,UpdateHandoff.Cache,limit.Token,progress));
@@ -147,10 +151,21 @@ partial class Shell
             Append(actions,downloaded == null ? ActionBtn(partial ? "继续下载" : "下载更新",() => _ = Download(false),true)
                 : ActionBtn("安装并重启",Install,true));
         var content = new StackPanel();
-        content.Children.Add(Pair(Text($"软件更新    v{ReleaseFeed.Current}",16,fg,true),actions));
+        var title = Row();
+        title.Children.Add(Text($"GamePilot   v{ReleaseFeed.Current}",18,fg,true));
+        Append(title,Box(Text(prefs.PreviewChannel ? "测试通道" : "正式通道",12,lime,true),"#304026",6,6));
+        content.Children.Add(Pair(title,actions));
+        content.Children.Add(Gap(6));
         var status = Text(updateStatus,13,sub); status.TextWrapping = TextWrapping.Wrap;
         statusLabel = status;
         content.Children.Add(status);
+        downloadBar = null;
+        if (transfer != null)
+        {
+            content.Children.Add(Gap(10));
+            downloadBar = new ProgressBar { Value = downloadPercent, Height = 5, Foreground = Brush(lime), Background = Brush(dim), BorderThickness = new Thickness(0) };
+            content.Children.Add(downloadBar);
+        }
         content.Children.Add(Gap(14));
         var options = new WrapPanel();
         void Toggle(string name,bool value,Action toggle)
@@ -159,7 +174,10 @@ partial class Shell
             {
                 if (updating) return;
                 toggle(); autoPending = false; Save(); Render();
-            },value);
+            },false);
+            btn.Background = Brush(value ? "#304026" : hover);
+            btn.ToolTip = (value ? "已开启，点击关闭" : "已关闭，点击开启") + " · " + name;
+            System.Windows.Automation.AutomationProperties.SetName(btn,name + (value ? " 已开启" : " 已关闭"));
             btn.IsEnabled = !updating;
             btn.Margin = new Thickness(0,0,8,6);
             options.Children.Add(btn);
@@ -182,10 +200,5 @@ partial class Shell
         });
         content.Children.Add(options);
         body.Children.Add(Box(content,card,12,18)); body.Children.Add(Gap(14));
-        var files = Row();
-        Append(files,ActionBtn("立即备份",MakeBackup,true));
-        Append(files,ActionBtn("恢复…",RestoreBackup));
-        Append(files,ActionBtn("打开备份目录",() => { if (!preview) Open(store!.Backups); }));
-        Line("本地数据   ·   SQLite","设置、时长和驾驶档案   ·   不含游戏存档及原始遥测",files);
     }
 }

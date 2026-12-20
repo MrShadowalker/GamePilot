@@ -14,12 +14,14 @@ foreach($name in 'Desktop','Rally','Storage','Session','Break','Calendar'){
  & $dot publish $project -c Release -o $target --no-self-contained -v:q
  if($LASTEXITCODE){throw "Build failed: $name"}
 }
+& $dot publish src/Launcher -c Release -o "$out\launcher" --no-self-contained -v:q
+if($LASTEXITCODE){throw "Launcher build failed"}
 Copy-Item -LiteralPath "$PSScriptRoot\LICENSE","$PSScriptRoot\README.md" -Destination $out
 New-Item -ItemType Directory -Force "$out\docs" | Out-Null
 Copy-Item -Path "$PSScriptRoot\docs\*.md" -Destination "$out\docs"
 New-Item -ItemType Directory -Force "$out\docs\decisions" | Out-Null
 Copy-Item -Path "$PSScriptRoot\docs\decisions\*.md" -Destination "$out\docs\decisions"
 if($Preview){
- $p=Start-Process "$out\GamePilot.exe" -ArgumentList '--preview',('"{0}\artifacts\previews\$version"' -f $PSScriptRoot) -WindowStyle Hidden -Wait -PassThru
+ $p=Start-Process "$out\GamePilot.exe" -ArgumentList '--preview',('"{0}\artifacts\previews\{1}"' -f $PSScriptRoot,$version) -WindowStyle Hidden -Wait -PassThru
  if($p.ExitCode){throw "Preview failed: $($p.ExitCode)"}
 }

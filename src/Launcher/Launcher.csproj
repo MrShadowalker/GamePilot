@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AssemblyName>GamePilot.Start</AssemblyName>
+    <ApplicationIcon>../Desktop/pilot.ico</ApplicationIcon>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Core/Updates/InstallState.cs" Link="InstallState.cs" />
+  </ItemGroup>
+</Project>

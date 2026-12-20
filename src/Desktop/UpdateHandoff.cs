@@ -2,6 +2,7 @@ namespace GamePilot;
 
 static class UpdateHandoff
 {
+    public static readonly InstallState Installation = new(InstallState.Programs,Program.DataRoot);
     public static readonly string Cache = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData),"GamePilot","updates");
 
@@ -17,6 +18,7 @@ static class UpdateHandoff
         if (args.Length >= 2 && args[0] == "--updated")
         {
             using var signal = EventWaitHandle.OpenExisting(Signal(args[1]));
+            Installation.Commit(Environment.ProcessPath!);
             signal.Set();
         }
     }
@@ -39,43 +41,80 @@ static class UpdateHandoff
             var target = Path.GetDirectoryName(exe)!;
             if (Path.GetFileName(exe) != "GamePilot.exe" || !File.Exists(Path.Combine(target,"GamePilot.Core.dll"))
                 || source.StartsWith(target + Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) return 1;
-            using var ready = EventWaitHandle.OpenExisting(Signal(args[2]));
-            ready.Set();
-            if (!parent.WaitForExit(30000)) return 1;
-            string db = Path.Combine(Program.DataRoot,LocalStore.Filename);
-            string databaseCopy = Path.Combine(Directory.GetParent(source)!.FullName,"previous.sqlite");
+            using var gate = new Mutex(false,InstallState.UpgradeGate);
+            try { if (!gate.WaitOne(0)) return 1; } catch (AbandonedMutexException) { }
             try
             {
-                File.Copy(db,databaseCopy);
-                PackageSwap.Apply(source,target,() =>
+                using var ready = EventWaitHandle.OpenExisting(Signal(args[2]));
+                ready.Set();
+                if (!parent.WaitForExit(30000)) return 1;
+                var install = Installation;
+                string candidate;
+                try
                 {
-                    var id = Guid.NewGuid().ToString("N");
+                    candidate = install.Prepare(source,ReleaseFeed.Current.ToString(),exe);
+                    RedirectLinks(exe,install.Launcher);
+                    if (Mutex.TryOpenExisting(InstallState.ClientGate,out var running))
+                    {
+                        running.Dispose();
+                        return 1;
+                    }
+                    install.Begin(exe,candidate);
+                    string id = Guid.NewGuid().ToString("N");
                     using var started = new EventWaitHandle(false,EventResetMode.AutoReset,Signal(id));
-                    using var child = Launch(exe,"--updated",id,args[3]);
+                    using var child = Launch(candidate,"--updated",id,args[3]);
                     for (int i = 0; i < 120 && !child.HasExited; i++)
-                        if (started.WaitOne(500)) return true;
+                        if (started.WaitOne(500)) return 0;
+                    if (install.Read().Trial == null) return 0;
                     if (!child.HasExited) { child.Kill(); child.WaitForExit(); }
-                    return false;
-                });
-            }
-            catch
-            {
-                if (File.Exists(databaseCopy))
-                {
-                    string copy = databaseCopy + ".tmp";
-                    File.Copy(databaseCopy,copy);
-                    File.Move(copy,db,true);
+                    throw new IOException("新版未确认启动，已回退。");
                 }
-                Launch(exe,"--rollback",args[3]).Dispose();
-                throw;
+                catch
+                {
+                    if (File.Exists(install.Launcher) && !Mutex.TryOpenExisting(InstallState.ClientGate,out _))
+                        install.Recover();
+                    Launch(exe,"--rollback",args[3]).Dispose();
+                    throw;
+                }
             }
-            return 0;
+            finally { gate.ReleaseMutex(); }
         }
         catch (Exception ex)
         {
             Directory.CreateDirectory(Cache);
             File.WriteAllText(Path.Combine(Cache,"last-error.txt"),ex.Message);
             return 1;
+        }
+    }
+
+    static void RedirectLinks(string old,string launcher)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        var folder = new DirectoryInfo(Path.GetDirectoryName(old)!);
+        var roots = new List<string> { folder.FullName, Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs) };
+        if (folder.Parent?.Name == "releases" && folder.Parent.Parent?.Name == "artifacts" &&
+            folder.Parent.Parent.Parent is { } project) roots.Add(project.FullName);
+        foreach (var root in roots.Where(Directory.Exists))
+        foreach (var name in new[]{"GamePilot.lnk","Rally Pilot.lnk"})
+        {
+            var path = Path.Combine(root,name);
+            if (!File.Exists(path)) continue;
+            dynamic link = shell.CreateShortcut(path);
+            if (!old.Equals((string)link.TargetPath,StringComparison.OrdinalIgnoreCase)) continue;
+            link.TargetPath = launcher;
+            link.WorkingDirectory = Path.GetDirectoryName(launcher);
+            link.IconLocation = launcher + ",0";
+            link.Save();
+        }
+        string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"GamePilot.lnk");
+        if (!File.Exists(shortcut))
+        {
+            dynamic link = shell.CreateShortcut(shortcut);
+            link.TargetPath = launcher;
+            link.WorkingDirectory = Path.GetDirectoryName(launcher);
+            link.Save();
         }
     }
 }

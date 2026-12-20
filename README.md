@@ -4,7 +4,9 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.7.1 · 在线升级体验
+## v0.7.2 · 固定启动入口与中断恢复
+
+通过更新升级后，从开始菜单或原有 GamePilot 快捷方式启动。设置分为「更新与恢复」和「常规与路径」。可查看最近备份、扫描和清理缓存、打开安装目录。更新中断时请从固定入口重新启动，详见[恢复设计](docs/decisions/004-installation.md)。
 
 设置页显示下载进度、暂停与续传状态。安装期间保留旧文件与数据库，新版启动并完成首次界面加载后确认交接。详见[发布验证记录](docs/decisions/003-upgrade.md)。
 
@@ -70,15 +72,16 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.1"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.2"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.1，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.2，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 
 ```text
 src/
+  Launcher/       固定启动入口和升级中断恢复
   Desktop/        WPF 主窗口、托盘和叠加窗口
     Pages/        游戏库、详情、数据中心、市场和 HUD 编辑器
   Core/           游戏识别、插件管理和组件布局

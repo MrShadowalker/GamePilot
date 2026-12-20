@@ -1,4 +1,4 @@
-
+﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
@@ -26,6 +26,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Break", "src\Plugins\Break\Break.csproj", "{00419E0C-DF14-41F8-9487-CAB6D41068C4}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Calendar", "src\Plugins\Calendar\Calendar.csproj", "{F4997F0C-F0FA-4AC7-837C-006B9564C5A1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Launcher", "src\Launcher\Launcher.csproj", "{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -72,6 +74,10 @@ Global
 		{F4997F0C-F0FA-4AC7-837C-006B9564C5A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F4997F0C-F0FA-4AC7-837C-006B9564C5A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F4997F0C-F0FA-4AC7-837C-006B9564C5A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{C9C06ED3-AB5E-4033-85F1-207F6F6350E1} = {C30B6ED6-4349-4C37-B9DC-C99AC422570F}
@@ -84,5 +90,6 @@ Global
 		{4511A603-FAD0-42B6-BEB3-865BB14431F0} = {C30B6ED6-4349-4C37-B9DC-C99AC422570F}
 		{00419E0C-DF14-41F8-9487-CAB6D41068C4} = {4511A603-FAD0-42B6-BEB3-865BB14431F0}
 		{F4997F0C-F0FA-4AC7-837C-006B9564C5A1} = {4511A603-FAD0-42B6-BEB3-865BB14431F0}
+		{366F79BA-1D1D-4B91-8F1D-02E5BFD629B1} = {C30B6ED6-4349-4C37-B9DC-C99AC422570F}
 	EndGlobalSection
 EndGlobal

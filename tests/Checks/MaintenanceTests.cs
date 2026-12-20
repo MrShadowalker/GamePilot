@@ -61,18 +61,6 @@ static class MaintenanceTests
         string old = LocalStore.Recover(broken,backup);
         check(File.ReadAllText(Path.Combine(old,"original.sqlite")) == "broken" &&
             new LocalStore(broken).Read().Plays.Single() == play,"Recover unreadable database");
-        var from = Path.Combine(dir,"staged");
-        var to = Path.Combine(dir,"installed");
-        Directory.CreateDirectory(from); Directory.CreateDirectory(to);
-        File.WriteAllText(Path.Combine(from,"new.txt"),"new");
-        File.WriteAllText(Path.Combine(from,"replace.txt"),"changed");
-        File.WriteAllText(Path.Combine(to,"replace.txt"),"original");
-        check(Fails(() => PackageSwap.Apply(from,to,() => false)) &&
-            File.ReadAllText(Path.Combine(to,"replace.txt")) == "original" && !File.Exists(Path.Combine(to,"new.txt")),"Failed launch rolls back");
-        var fresh = Path.Combine(dir,"fresh");
-        Directory.CreateDirectory(fresh);
-        PackageSwap.Apply(from,fresh,() => true);
-        check(File.Exists(Path.Combine(fresh,"new.txt")),"Install successful");
         var feed = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"stable.json"));
         check(ReleaseFeed.Verify(feed,"stable").Channel == "stable" &&
             Fails(() => ReleaseFeed.Verify(feed,"preview")),"Published channel signature");
@@ -86,6 +74,7 @@ static class MaintenanceTests
             Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))));
         check(File.Exists(ReleaseFeed.Stage(info,zip,dir)),"Stage actual desktop package");
         check(Fails(() => ReleaseFeed.VerifyZip(info with {Hash=new string('A',64)},zip)),"Reject invalid package hash");
+        UpgradeChecks.Run(dir,release,zip,check);
         var invalid = Path.Combine(dir,"invalid.zip");
         using (var z = ZipFile.Open(invalid,ZipArchiveMode.Create)) z.CreateEntry("../unexpected.txt");
         check(Fails(() => ReleaseFeed.Stage(info with {Size=new FileInfo(invalid).Length,
