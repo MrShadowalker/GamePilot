@@ -86,7 +86,7 @@ partial class Shell : Window
     readonly bool preview;
     readonly List<Plugin> plugins = Plugins.Discover(Path.Combine(home, "plugins"));
     readonly Dictionary<string, Result> results = [];
-    readonly Dictionary<string, BitmapImage> images = [];
+    readonly ArtworkCache images = new();
     readonly StackPanel nav = new(), body = new();
     readonly ScrollViewer screen = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     readonly TextBlock foot = Text("", 12, sub), notice = Text("", 12, lime);
@@ -139,6 +139,7 @@ partial class Shell : Window
   """);
         screen.Content = body; body.Margin = new Thickness(0, 0, 8, 12);
         main.Children.Add(screen); shell.Children.Add(main);
+        PreviewKeyDown += LibraryKeys;
         if (test) return;
         SourceInitialized += (_, _) => { try { int value = 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref value, 4); } catch { } };
         var menu = new Forms.ContextMenuStrip();
@@ -271,6 +272,7 @@ partial class Shell : Window
         File.WriteAllLines(Path.Combine(folder, "artwork.txt"), games.Select(g =>
             $"{g.Id}  {g.Name}  {Art(g,"library_header")?.UriSource?.Segments.LastOrDefault() ?? "MISSING"}"));
         if (localView) return;
+        CheckCatalogLayout();
         CheckAchievementPrivacy();
         prefs.PinDriving = prefs.PinAchievements = true;
         Go("驾驶中心");

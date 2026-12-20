@@ -51,6 +51,9 @@ partial class Shell
     }
     void Render()
     {
+        catalogDelay?.Stop();
+        catalogDelay = null;
+        catalogSearch = null;
         body.Children.Clear(); nav.Children.Clear();
         Navigation();
         if (notice.Parent is Panel old) old.Children.Remove(notice); var tools = Row(); tools.Children.Add(notice);
@@ -80,7 +83,7 @@ partial class Shell
             var bmp = new BitmapImage(); bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.DecodePixelWidth = type == "library_hero" ? 1680 : 520;
             bmp.UriSource = new Uri(file); bmp.EndInit(); bmp.Freeze();
-            if (images.Count > 160) images.Clear(); images[key] = bmp; return bmp;
+            images.Add(key,bmp); return bmp;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException or System.Runtime.InteropServices.COMException) { }
         return null;
@@ -139,7 +142,7 @@ partial class Shell
         var outer = new Grid { Margin = new Thickness(6, 0, 6, full ? 22 : 0) };
         if (full) caption.Margin = new Thickness(0, 0, 42, 0);
         tile.Children.Add(caption);
-        var b = Button(tile, () => Details(g), bg, 0, double.NaN); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.ToolTip = g.Name; outer.Children.Add(b);
+        var b = Button(tile, () => Details(g), bg, 0, double.NaN); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.ToolTip = g.Name; System.Windows.Automation.AutomationProperties.SetName(b,g.Name); outer.Children.Add(b);
         if (full) { var star = Star(g); star.HorizontalAlignment = HorizontalAlignment.Right; star.VerticalAlignment = VerticalAlignment.Bottom; outer.Children.Add(star); }
         return outer;
     }

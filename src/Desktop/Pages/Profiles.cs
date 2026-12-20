@@ -18,7 +18,7 @@ partial class Shell
     void GamePage()
     {
         var g = games.FirstOrDefault(x => x.Id == selected);
-        if (g == null) { body.Children.Add(ActionBtn("返回游戏库", () => Go("游戏库"))); return; }
+        if (g == null) { body.Children.Add(ActionBtn("返回游戏库", ReturnToCatalog)); return; }
         var profile = prefs.For(g.Id);
         var hero = Cover(g, true); hero.Height = 206;
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -28,7 +28,7 @@ partial class Shell
         if (!g.Running) row.Children.Add(ActionBtn("启动游戏", () => Launch(g), true, "\uE768"));
         if (g.Id == "690790" && CanReport()) Append(row, ActionBtn("训练报告", Report));
         Append(row, ActionBtn("游戏目录", () => OpenFolder(g))); Append(row, Star(g));
-        Append(row, ActionBtn("返回游戏库", () => Go("游戏库")));
+        Append(row, ActionBtn("返回游戏库", ReturnToCatalog));
         info.Children.Add(row);
         hero.Child = new Border { Child = info, Padding = new(26), CornerRadius = new(16), Background = Fade("#FA101418", "#38101418") }; body.Children.Add(hero);
         var plays = history.Rows.Where(x => x.Id == g.Id).ToList(); body.Children.Add(Gap(14)); Line("累计游玩    " + TotalLabel(g, plays.Sum(x => x.Seconds)), "本地记录    /    " + plays.Select(x => x.Session).Distinct().Count() + " 次    ·    今日 " + PlayHistory.Duration(plays.Where(x => x.Day == Today).Sum(x => x.Seconds)), ActionBtn("数据中心", () => Go("数据中心")));

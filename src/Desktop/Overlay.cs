@@ -27,7 +27,12 @@ partial class Shell
         {
             if (busy || scanning || !prefs.Detect || closing) return;
             scanning = true; var list = games;
-            try { var live = await Task.Run(() => Detect.Running(list)); if (!busy && list == games && !closing && prefs.Detect && (Apply(live) || (page == "数据中心" && IsVisible && games.Any(g => g.Running)))) Render(); }
+            try { var live = await Task.Run(() => Detect.Running(list)); if (!busy && list == games && !closing && prefs.Detect)
+                {
+                    // The stop transition still runs once. Keep polling when idle, without rebuilding sessions.
+                    if (live.Count == 0 && !list.Any(g => g.Running)) return;
+                    if (Apply(live) || (page == "数据中心" && IsVisible && games.Any(g => g.Running))) Render();
+                } }
             catch { notice.Text = "暂时无法读取运行状态"; }
             finally { scanning = false; }
         };

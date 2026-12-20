@@ -32,7 +32,13 @@ partial class Shell
         prefs.Manual.Add(new("local-" + Guid.NewGuid().ToString("N"), Path.GetFileNameWithoutExtension(f.FileName), f.FileName, 0, 0, false, true));
         ClearCatalog(GameSource.Local); page = "游戏库"; _ = Refresh();
     }
-    void Details(Game g) { selected = g.Id; Go("游戏详情"); }
+    void Details(Game g)
+    {
+        if (page == "游戏库") catalogOffset = screen.VerticalOffset;
+        else { catalogOffset = 0; catalogPage = 0; }
+        selected = g.Id;
+        Go("游戏详情");
+    }
     bool CanReport() => plugins.Any(p => p.Info.Id == "Rally" && On(p)) && File.Exists(Path.Combine(prefs.ReportFolder, "index.html"));
     void Report() => Open(Path.Combine(prefs.ReportFolder, "index.html"));
     void Extensions()
