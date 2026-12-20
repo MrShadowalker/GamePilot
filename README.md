@@ -4,7 +4,9 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.7.0 · 更新与数据保护
+## v0.7.1 · 在线升级体验
+
+设置页显示下载进度、暂停与续传状态。安装期间保留旧文件与数据库，新版启动并完成首次界面加载后确认交接。详见[发布验证记录](docs/decisions/003-upgrade.md)。
 
 [产品规划](docs/product.md) · [决策记录](docs/decisions/README.md) · [升级和备份指南](docs/maintenance.md)
 
@@ -68,10 +70,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.0"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.1"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.0，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.1，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 

@@ -47,7 +47,7 @@ public static class ReleaseFeed
             timeout.CancelAfter(TimeSpan.FromSeconds(12));
             try
             {
-                using var reply = await Http.GetAsync(root + channel + ".json", timeout.Token);
+                using var reply = await Http.GetAsync(root + channel + ".json?check=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds()/300, timeout.Token);
                 reply.EnsureSuccessStatusCode();
                 return Verify(await reply.Content.ReadAsByteArrayAsync(timeout.Token),channel);
             }
@@ -62,11 +62,13 @@ public static class ReleaseFeed
             !Convert.ToHexString(SHA256.HashData(stream)).Equals(info.Hash,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("安装包校验失败。");
     }
-    public static async Task<string> Fetch(ReleaseInfo info, string folder, CancellationToken token)
+    public static async Task<string> Fetch(ReleaseInfo info, string folder, CancellationToken token, IProgress<long>? progress = null)
     {
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, info.Hash + ".partial");
         long offset = File.Exists(path) ? new FileInfo(path).Length : 0;
+        if (offset > info.Size) { File.Delete(path); offset = 0; }
+        progress?.Report(offset);
         if (offset != info.Size)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get,info.Download);
@@ -76,7 +78,7 @@ public static class ReleaseFeed
             if (response.RequestMessage?.RequestUri?.Scheme != "https") throw new InvalidDataException();
             if (response.StatusCode == HttpStatusCode.PartialContent)
             {
-                if (response.Content.Headers.ContentRange?.From != offset) throw new InvalidDataException();
+                if (response.Content.Headers.ContentRange?.From != offset || response.Content.Headers.ContentRange.Length != info.Size) throw new InvalidDataException();
             }
             else offset = 0;
             await using var input = await response.Content.ReadAsStreamAsync(token);
@@ -87,6 +89,7 @@ public static class ReleaseFeed
             {
                 if (output.Length + n > info.Size) throw new InvalidDataException();
                 await output.WriteAsync(buffer.AsMemory(0,n),token);
+                progress?.Report(output.Length);
             }
             if (output.Length < info.Size) throw new IOException("下载中断，可继续下载。");
         }

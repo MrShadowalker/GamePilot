@@ -151,7 +151,18 @@ partial class Shell : Window
         tray.DoubleClick += (_, _) => Reveal();
         Closing += (_, e) => { if (!closing && prefs.Tray) { e.Cancel = true; Hide(); } else Cleanup(); };
         Closed += (_, _) => Application.Current.Shutdown();
-        Loaded += async (_, _) => { await Refresh(); if (!closing) { timer.Start(); StartLive(); BeginUpdates(); } };
+        Loaded += async (_, _) =>
+        {
+            await Refresh();
+            if (closing) return;
+            if (updateArgs != null)
+            {
+                UpdateLayout();
+                UpdateHandoff.Ready(updateArgs);
+                notice.Text = $"已更新至 v{ReleaseFeed.Current}";
+            }
+            timer.Start(); StartLive(); BeginUpdates();
+        };
         timer.Tick += async (_, _) =>
         {
             if (!IsVisible || WindowState == WindowState.Minimized || busy) return;
@@ -173,7 +184,7 @@ partial class Shell : Window
         if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }
         if (args.Contains("--rollback")) { warning = "新版启动失败，已恢复旧版。"; rollback = true; }
         if (args.Contains("--restored")) { page = "设置"; notice.Text = "备份已恢复"; }
-        Loaded += (_, _) => UpdateHandoff.Ready(args);
+        if (args.Contains("--updated")) updateArgs = args;
         Show();
     }
     public void OpenDriving() { Navigate("驾驶中心"); if (!IsVisible || WindowState == WindowState.Minimized) Reveal(); }
@@ -204,7 +215,7 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.7.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = $"v{ReleaseFeed.Current}    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     static bool HasLabel(DependencyObject root, string label)
     {

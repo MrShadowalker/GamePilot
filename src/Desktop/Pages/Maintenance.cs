@@ -2,6 +2,9 @@ namespace GamePilot;
 
 partial class Shell
 {
+    string[]? updateArgs;
+    CancellationTokenSource? transfer;
+    TextBlock? statusLabel;
     bool rollback, updating, restoreDialog, autoPending;
     string updateStatus = "启动时可自动检查，游戏中推迟安装";
     ReleaseInfo? release;
@@ -49,6 +52,7 @@ partial class Shell
             {
                 notice.Text = $"有新版本 v{info.Version}，请查看设置";
                 autoPending = automatic && prefs.DownloadUpdates;
+                if (autoPending) updateStatus += "   ·   等待空闲时下载";
             }
         }
         catch (Exception ex) { updateStatus = ex.Message; }
@@ -63,12 +67,22 @@ partial class Shell
             var info = release;
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token.Token);
             limit.CancelAfter(TimeSpan.FromMinutes(15));
-            downloaded = await Task.Run(() => ReleaseFeed.Fetch(info,UpdateHandoff.Cache,limit.Token));
+            transfer = limit;
+            UpdateView();
+            var progress = new Progress<long>(bytes =>
+            {
+                if (transfer != limit || closing) return;
+                updateStatus = $"正在下载 v{info.Version}    {bytes * 100d/info.Size:F0}%    {bytes/1048576d:F2} / {info.Size/1048576d:F2} MB";
+                if (statusLabel != null) statusLabel.Text = updateStatus;
+            });
+            downloaded = await Task.Run(() => ReleaseFeed.Fetch(info,UpdateHandoff.Cache,limit.Token,progress));
             updateStatus = $"v{info.Version} 已校验   ·   安装前自动备份";
             autoPending = automatic && prefs.InstallUpdates;
+            if (autoPending) updateStatus += "   ·   等待空闲后自动重启";
         }
+        catch (OperationCanceledException) { updateStatus = "下载已暂停，已保留进度"; }
         catch (Exception ex) { updateStatus = "下载未完成，可重试。 " + ex.Message; }
-        finally { updating = false; UpdateView(); }
+        finally { transfer = null; updating = false; UpdateView(); }
     }
     void Install()
     {
@@ -126,13 +140,16 @@ partial class Shell
         var actions = Row();
         var check = ActionBtn(updating ? "处理中…" : "检查更新", () => _ = CheckRelease(false));
         check.IsEnabled = !updating;
-        Append(actions,check);
+        if (transfer != null) Append(actions,ActionBtn("暂停下载",() => transfer?.Cancel()));
+        else Append(actions,check);
+        bool partial = release != null && File.Exists(Path.Combine(UpdateHandoff.Cache,release.Hash + ".partial"));
         if (!updating && release != null)
-            Append(actions,downloaded == null ? ActionBtn("下载更新",() => _ = Download(false),true)
+            Append(actions,downloaded == null ? ActionBtn(partial ? "继续下载" : "下载更新",() => _ = Download(false),true)
                 : ActionBtn("安装并重启",Install,true));
         var content = new StackPanel();
         content.Children.Add(Pair(Text($"软件更新    v{ReleaseFeed.Current}",16,fg,true),actions));
         var status = Text(updateStatus,13,sub); status.TextWrapping = TextWrapping.Wrap;
+        statusLabel = status;
         content.Children.Add(status);
         content.Children.Add(Gap(14));
         var options = new WrapPanel();
