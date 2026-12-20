@@ -4,42 +4,45 @@ using System.Windows.Controls.Primitives;
 namespace GamePilot;
 partial class Shell
 {
-    static SolidColorBrush Brush(string code) => new((Color)ColorConverter.ConvertFromString(code));
     static TextBlock Text(string s, double size = 14, string color = fg, bool bold = false, double indent = 0) => new()
     {
         Text = s,
-        FontSize = size,
+        FontSize = size == 12 ? 12.5 : size,
+        FontFamily = Face(s,size >= 18 ? DisplayFace : ReadingFace),
         Foreground = Brush(color),
-        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        FontWeight = bold ? (size >= 18 ? FontWeights.Bold : FontWeights.SemiBold) : FontWeights.Normal,
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(indent, 0, 0, 0),
         TextTrimming = TextTrimming.CharacterEllipsis
     };
     static StackPanel Row() => new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     static Border Gap(double h) => new() { Height = h };
-    static Border Box(UIElement child, string color = card, double radius = 12, double pad = 0) => new() { Background = Brush(color), CornerRadius = new(radius), Padding = new(pad), Child = child };
+    static Border Box(UIElement child, string color = card, double radius = 12, double pad = 0) => new() { Background = Brush(color), CornerRadius = new(glitch ? Math.Min(radius,2) : radius), Padding = new(pad), Child = child };
     static void DockTop(DockPanel p, UIElement child) { DockPanel.SetDock(child, Dock.Top); p.Children.Add(child); }
     static void Bottom(DockPanel p, UIElement child) { DockPanel.SetDock(child, Dock.Bottom); p.Children.Add(child); }
     static DockPanel Pair(UIElement left, UIElement right) { var d = new DockPanel(); DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); d.Children.Add(left); return d; }
     static TextBlock Glyph(string code, string c = fg, double size = 16) { var t = Text(code, size, c); t.FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets"); return t; }
-    static readonly ControlTemplate TileStyle = (ControlTemplate)XamlReader.Parse("""
+    const string TileMarkup = """
  <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
- <Border Name="tile" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+ <Border Name="tile" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
  <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
- <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Opacity" Value="0.78"/></Trigger>
+ <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="#88E9FCFF"/></Trigger>
+ <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="#FFF6EA"/></Trigger>
  <Trigger Property="IsPressed" Value="True"><Setter TargetName="tile" Property="Opacity" Value="0.55"/></Trigger>
  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="tile" Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
- """);
+ """;
+    static readonly ControlTemplate TileStyle = (ControlTemplate)XamlReader.Parse(TileMarkup);
+    static readonly ControlTemplate SharpStyle = (ControlTemplate)XamlReader.Parse(TileMarkup.Replace("CornerRadius=\"8\"","CornerRadius=\"2\""));
     static Button Button(UIElement content, Action click, string color = hover, double pad = 15, double height = 38)
     {
-        var b = new Button { Content = content, Template = TileStyle, Background = Brush(color), Padding = new Thickness(pad, 0, pad, 0), Cursor = Cursors.Hand, Height = height, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var b = new Button { Content = content, Template = glitch ? SharpStyle : TileStyle, Background = Brush(color), Padding = new Thickness(pad, 0, pad, 0), Cursor = Cursors.Hand, Height = height, HorizontalContentAlignment = HorizontalAlignment.Center };
         b.Click += (_, _) => click(); return b;
     }
     static Button ActionBtn(string label, Action click, bool accent = false, string? icon = null)
     {
         var r = Row(); var c = accent ? bg : fg;
         if (icon != null) r.Children.Add(Glyph(icon, c, 14)); r.Children.Add(Text(label, 13, c, true, icon == null ? 0 : 8));
-        return Button(r, click, accent ? lime : hover);
+        return Button(r, click, accent ? (glitch ? "#F43D3F" : lime) : hover);
     }
     static Button Small(string glyph, string tip, Action click, bool bright = false)
     {
@@ -54,8 +57,12 @@ partial class Shell
         catalogDelay?.Stop();
         catalogDelay = null;
         catalogSearch = null;
-        body.Children.Clear(); nav.Children.Clear();
-        Navigation();
+        artGeneration++;
+        body.Children.Clear();
+        string key = $"{page}/{prefs.PinDriving}/{prefs.PinAchievements}";
+        if (key != navKey) { navKey = key; nav.Children.Clear(); Navigation(); }
+        notice.MaxWidth=210;
+        notice.ToolTip=notice.Text;
         if (notice.Parent is Panel old) old.Children.Remove(notice); var tools = Row(); tools.Children.Add(notice);
         if (page != "设置")
         {
@@ -63,7 +70,7 @@ partial class Shell
         Append(tools, ActionBtn("添加游戏", AddGame, false, "\uE710"));
         }
         else Append(tools,ActionBtn("退出 GamePilot",Quit));
-        var head = Pair(Text(page switch { "成就攻略" or "驾驶中心" => "数据中心", "插件市场" => "插件中心", _ => page }, 26, fg, true), tools); body.Children.Add(head); body.Children.Add(Gap(24));
+        var head = Pair(PageTitle(page switch { "成就攻略" or "驾驶中心" => "数据中心", "插件市场" => "插件中心", _ => page }), tools); body.Children.Add(head); body.Children.Add(Gap(18));
         if (warning != "") { body.Children.Add(Text(warning, 13, "#FFC974")); body.Children.Add(Gap(12)); }
         if (page is "驾驶中心" or "成就攻略" or "数据中心") DataTabs();
         if (page is "插件市场" or "插件中心") PluginTabs();
@@ -73,17 +80,15 @@ partial class Shell
     {
         body.Children.Add(Gap(20)); body.Children.Add(Pair(Text(title, 19, fg, true), Button(Text(more + "   ›", 13, sub), go, bg, 4, 32))); body.Children.Add(Gap(12));
     }
-    BitmapImage? Art(Game game, string type)
+    static BitmapImage? Decode(Game game, string type)
     {
-        var key = game.Id + type;
-        if (images.TryGetValue(key, out var cache)) return cache;
         foreach (string file in Library.ArtworkCandidates(Library.Steam, game.Id, type == "library_hero"))
         try
         {
             var bmp = new BitmapImage(); bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.DecodePixelWidth = type == "library_hero" ? 1680 : 520;
             bmp.UriSource = new Uri(file); bmp.EndInit(); bmp.Freeze();
-            images.Add(key,bmp); return bmp;
+            return bmp;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException or System.Runtime.InteropServices.COMException) { }
         return null;
@@ -91,8 +96,43 @@ partial class Shell
     static LinearGradientBrush Fade(string a, string b, double angle = 0) => new(Brush(a).Color, Brush(b).Color, angle);
     Border Cover(Game g, bool hero)
     {
-        var pic = Art(g, hero ? "library_hero" : "library_header");
-        return new Border { CornerRadius = new(hero ? 16 : 10), Background = pic == null ? Fade("#373B60", "#1D534C", 22) : new ImageBrush(pic) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Center } };
+        string key = g.Id + (hero ? "library_hero" : "library_header");
+        var cover = new Border { CornerRadius = new(glitch ? 2 : hero ? 16 : 10) };
+        if (images.TryGetValue(key,out var pic)) cover.Background = Picture(pic!);
+        else
+        {
+            cover.Background = Fade("#29365C", "#1C5251", 22);
+            if (!g.Local)
+            {
+                var task = FillCover(cover,g,hero,key,artGeneration);
+                if (preview) pendingArt.Add(task);
+            }
+        }
+        return cover;
+    }
+
+    static ImageBrush Picture(BitmapImage image) => new(image) { Stretch=Stretch.UniformToFill };
+    readonly SemaphoreSlim decoders = new(2);
+    readonly List<Task> pendingArt = [];
+    int artGeneration;
+    async Task FillCover(Border target,Game game,bool hero,string key,int generation)
+    {
+        await decoders.WaitAsync();
+        try
+        {
+            if (generation != artGeneration || closing) return;
+            if (!images.TryGetValue(key,out var pic))
+            {
+                pic = await Task.Run(()=>Decode(game,hero ? "library_hero" : "library_header"));
+                if (pic == null || closing) return;
+                images.Add(key,pic);
+            }
+            if (generation != artGeneration) return;
+            target.Background = Picture(pic!);
+            if (!hero) target.Child = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or ArgumentException or NotSupportedException) { }
+        finally { decoders.Release(); }
     }
     static string Played(Game g)
     {
@@ -105,23 +145,11 @@ partial class Shell
     void Home()
     {
         if (games.Count == 0) { body.Children.Add(Box(Text("尚未发现已安装的游戏，可通过右上角添加本地游戏。"), card, 14, 28)); Section("已连接工具", "插件中心", () => Go("插件中心")); Summary(); return; }
-        var g = games[0];
-        var hero = new Grid { Height = 285 };
-        hero.Children.Add(Cover(g, true));
-        var fade = Fade("#FC101419", "#10101419"); fade.GradientStops.Insert(1, new(Brush("#CC101419").Color, .34));
-        hero.Children.Add(new Border { CornerRadius = new(16), Background = fade });
-        var info = new StackPanel { Margin = new Thickness(34, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
-        var tag = Row(); tag.Children.Add(Glyph("\uE823", lime, 15)); tag.Children.Add(Text(g.Running ? "正在运行" : g.LastPlayed > 0 ? "最近游玩" : "已安装", 13, lime, true, 9)); info.Children.Add(tag);
-        info.Children.Add(Gap(14)); info.Children.Add(Text(g.Name, g.Name.Length > 30 ? 29 : 40, fg, true));
-        info.Children.Add(Gap(7)); info.Children.Add(Text((g.Local ? "本地游戏" : "Steam") + "     /     " + Played(g) + (g.Bytes > 0 ? $"     /     {g.Bytes / 1073741824d:N1} GiB" : ""), 14, "#CCD3DA"));
-        info.Children.Add(Gap(31)); var buttons = Row();
-        buttons.Children.Add(ActionBtn(g.Running ? "查看详情" : "启动游戏", () => { if (g.Running) Details(g); else Launch(g); }, true, g.Running ? "\uE946" : "\uE768"));
-        Append(buttons, ActionBtn(g.Id == "690790" && CanReport() ? "训练报告" : "游戏目录", () => { if (g.Id == "690790" && CanReport()) Report(); else OpenFolder(g); }));
-        if (!g.Running) Append(buttons, ActionBtn("游戏详情", () => Details(g))); Append(buttons, Star(g)); info.Children.Add(buttons); hero.Children.Add(info); body.Children.Add(hero);
+        Featured();
         var pinned = games.Where(x => prefs.Stars.Contains(x.Id)).ToList();
         Section(pinned.Count > 0 ? "我的收藏" : "最近玩过", "全部游戏  " + games.Count, () => { ClearCatalog(); Go("游戏库"); });
         var grid = new UniformGrid { Columns = 4, Rows = 1, Margin = new Thickness(-6, 0, -6, 0) };
-        foreach (var item in (pinned.Count > 0 ? pinned : games.Skip(1).Where(x => x.LastPlayed > 0)).Take(4)) grid.Children.Add(Tile(item, false));
+        foreach (var item in (pinned.Count > 0 ? pinned : games.Where(x => x.Id != featuredId && x.LastPlayed > 0)).Take(4)) grid.Children.Add(Tile(item, false));
         if (grid.Children.Count == 0) body.Children.Add(Text("在游戏库中点亮星标，将常玩的游戏固定到这里。", 14, sub)); else body.Children.Add(grid);
         Section("工具概览", "管理插件", () => Go("插件中心")); Summary();
     }

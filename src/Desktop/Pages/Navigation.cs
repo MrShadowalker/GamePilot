@@ -11,6 +11,7 @@ partial class Shell
             row.Children.Add(Glyph(icon, color, 18));
             row.Children.Add(Text(name, 15, color, active, 15));
             var button = Button(row, () => Navigate(name), active ? "#293229" : side, 16, 44);
+            if (active && !glitch) button.Background = Fade("#15414F","#11243D");
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
             button.Margin = new Thickness(0, 0, 0, 5);
             nav.Children.Add(button);

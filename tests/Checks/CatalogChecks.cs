@@ -15,7 +15,9 @@ static class CatalogChecks
         q.Sort = GameSort.Hours; check(Ids() == "cba", "recorded hours descending");
         q.Source = GameSource.Steam; q.Running = true; q.Favorites = true;
         check(Ids("rALLy   ZU") == "a" && Ids("alpha") == "", "combined text source state and favorites");
-        var path = Path.Combine(dir, "catalog.json"); new Preferences { Catalog = q }.Save(path);
+        var path = Path.Combine(dir, "catalog.json"); new Preferences { Catalog = q, Glitch = true, ReduceMotion = true }.Save(path);
+        check(Preferences.Load(path) is { Glitch:true, ReduceMotion:true }, "theme and motion preferences persist");
+        check(new Preferences() is { Glitch:false, ReduceMotion:false }, "default appearance");
         q = Preferences.Load(path).Catalog; check(Ids() == "a" && q.Sort == GameSort.Hours, "saved catalog preferences");
         q.ClearFilters(GameSource.Local); check(Ids() == "c", "local only");
         q.ClearFilters(); check(Ids() == "cba", "reset retains sort");

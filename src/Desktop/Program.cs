@@ -42,13 +42,15 @@ static class Program
             catch (ArgumentException) { }
         }
         bool preview = args.Contains("--preview");
+        const string updateSignal = @"Local\GamePilot.Check.v01";
         using var gate = new Mutex(true, preview ? null : @"Local\GamePilot.Desktop.v01", out bool first);
         if (!first)
         {
-            try { using var existing = EventWaitHandle.OpenExisting(args.Contains("--driving") ? @"Local\GamePilot.Driving.v01" : @"Local\GamePilot.Show.v01"); existing.Set(); } catch { }
+            try { using var existing = EventWaitHandle.OpenExisting(args.Contains("--check-updates") ? updateSignal : args.Contains("--driving") ? @"Local\GamePilot.Driving.v01" : @"Local\GamePilot.Show.v01"); existing.Set(); } catch { }
             return 0;
         }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var check = new EventWaitHandle(false,EventResetMode.AutoReset,preview ? null : updateSignal);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Show.v01");
         using var driving = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Driving.v01");
         Shell ui;
@@ -69,9 +71,10 @@ static class Program
         }
         else
         {
+            ThreadPool.RegisterWaitForSingleObject(check, (_, _) => app.Dispatcher.BeginInvoke(ui.RequestCheck), null, -1, false);
             ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => app.Dispatcher.BeginInvoke(ui.Reveal), null, -1, false);
             ThreadPool.RegisterWaitForSingleObject(driving, (_, _) => app.Dispatcher.BeginInvoke(ui.OpenDriving), null, -1, false);
-            ui.Start(args);
+            ui.Start(args.Contains("--check-updates") ? ["--tray"] : args);
         }
         return app.Run();
     }
@@ -100,7 +103,7 @@ partial class Shell : Window
     public Shell(bool test)
     {
         preview = test;
-        Title = "GamePilot"; Background = Brush(bg); Foreground = Brush(fg); FontFamily = new FontFamily("Microsoft YaHei UI");
+        Title = "GamePilot"; Background = Brush(bg); Foreground = Brush(fg); FontFamily = ChineseFace;
         Width = Math.Min(1320, SystemParameters.WorkArea.Width * .94); Height = Math.Min(900, SystemParameters.WorkArea.Height * .94);
         MinWidth = 960; MinHeight = 640; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
@@ -113,16 +116,12 @@ partial class Shell : Window
         }
         else prefs = Preferences.Load(Path.Combine(local,"settings.json"));
         InitData(); StartDriving();
-        var shell = new DockPanel { Background = Brush(bg) }; Content = shell;
-        var rail = new DockPanel { Margin = new Thickness(16, 27, 16, 22) };
-        var left = Box(rail, side, 0); left.Width = 202; DockPanel.SetDock(left, Dock.Left); shell.Children.Add(left);
-        var logo = Row(); logo.Margin = new Thickness(9, 0, 0, 43);
+        var shell = new DockPanel(); Content = shell;
         var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
-        logo.Children.Add(new Image { Width = 33, Height = 33, Source = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()) });
-        logo.Children.Add(Text("GamePilot", 21, fg, true, 10)); DockTop(rail, logo);
-        var bottom = new StackPanel { Margin = new Thickness(11, 0, 0, 0) };
-        bottom.Children.Add(Text("●   本地模式", 13, lime, true)); bottom.Children.Add(Gap(8)); bottom.Children.Add(foot); Bottom(rail, bottom);
-        rail.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        sidebar.Child = rail;
+        DockPanel.SetDock(sidebar, Dock.Left);
+        shell.Children.Add(sidebar);
+        SetAppearance(prefs.Glitch,false);
         var main = new DockPanel { Margin = new Thickness(32, 22, 29, 10) };
         screen.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = System.Windows.Markup.XamlReader.Parse("""
   <Style TargetType="ScrollBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -192,7 +191,7 @@ partial class Shell : Window
     public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
     void Save() { if (preview) return; try { store!.Save(prefs); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    void Go(string name) { page = name; screen.ScrollToTop(); Render(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
+    void Go(string name) { bool changed = page != name; page = name; screen.ScrollToTop(); Render(); if (changed) EnterPage(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
     bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && (catalog.Contains(p) || p.Info.Id == "Rally" || p.Info.Id is "Storage" or "Session" || prefs.Trusted.Contains(p.Info.Id));
     DateTime reportStamp;
     DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
@@ -234,12 +233,17 @@ partial class Shell : Window
             if (store == null) drivers = GamePilot.Core.Activity.DriverBook.Load(bookPath);
             foreach (var p in catalog.Where(p => prefs.Installed.Contains(p.Info.Id) && plugins.All(q => q.Info.Id != p.Info.Id))) plugins.Add(p);
         }
-        else prefs = new Preferences();
+        else { prefs = new Preferences(); SetAppearance(false,false); }
         await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "常规设置" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "常规设置", "故障首页", "故障详情", "窄屏首页", "窄屏详情" })
         {
-            if (item == "常规设置") { generalSettings = true; Go("设置"); generalSettings = false; }
+            if (item.StartsWith("故障") || item.StartsWith("窄屏"))
+            {
+                SetAppearance(item.StartsWith("故障"),false);
+                Go(item.EndsWith("首页") ? "首页" : "游戏详情");
+            }
+            else if (item == "常规设置") { generalSettings = true; Go("设置"); generalSettings = false; }
             else if (item == "非驾驶详情")
             {
                 var other = games.FirstOrDefault(g => g.Id == "2215430") ?? games.FirstOrDefault(g => !GamePilot.Core.Adapters.DrivingSource.Supports(g));
@@ -258,11 +262,14 @@ partial class Shell : Window
             else if (item == "隐藏成就") { achievementFilter = 3; Go("成就攻略"); achievementFilter = 0; }
             else Go(item == "游戏库末页" ? "游戏库" : item);
             if (HasLabel(nav, "驾驶中心") != prefs.PinDriving || HasLabel(nav, "插件市场")) throw new InvalidOperationException("Unexpected navigation");
+            await Task.WhenAll(pendingArt);
+            pendingArt.Clear();
             var root = (FrameworkElement)Content;
-            root.Width = 1280; root.Height = 840; var size = new Size(1280, 840);
+            int width = item.StartsWith("窄屏") ? 960 : 1280;
+            root.Width = width; root.Height = 840; var size = new Size(width, 840);
             root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
             if (item == "游戏库末页") { screen.ScrollToBottom(); root.UpdateLayout(); }
-            var frame = new RenderTargetBitmap(1280, 840, 96, 96, PixelFormats.Pbgra32);
+            var frame = new RenderTargetBitmap(width, 840, 96, 96, PixelFormats.Pbgra32);
 
 
             frame.Render(root);
@@ -270,8 +277,9 @@ partial class Shell : Window
             using var stream = File.Create(Path.Combine(folder, item + ".png")); png.Save(stream);
         }
         File.WriteAllLines(Path.Combine(folder, "artwork.txt"), games.Select(g =>
-            $"{g.Id}  {g.Name}  {Art(g,"library_header")?.UriSource?.Segments.LastOrDefault() ?? "MISSING"}"));
+            $"{g.Id}  {g.Name}  {Decode(g,"library_header")?.UriSource?.Segments.LastOrDefault() ?? "MISSING"}"));
         if (localView) return;
+        await CheckPageChanges(folder);
         CheckCatalogLayout();
         CheckAchievementPrivacy();
         prefs.PinDriving = prefs.PinAchievements = true;

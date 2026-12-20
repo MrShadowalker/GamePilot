@@ -4,6 +4,12 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
+## v0.7.4 · 极光与故障
+
+侧栏底部切换「极光」和「故障」，在「设置 → 常规与路径」关闭动效。主题仅作用于桌面窗口。首页用封面右下角的箭头切换游戏，点击统计项进入相应页面。详情页将平台累计时长与本机今日记录分开。
+
+运行中的 v0.7.4 起可用 `GamePilot.exe --check-updates` 请求检查更新，沿用已启用的更新选项和空闲保护。详见[外观与交互](docs/decisions/006-appearance.md)。
+
 ## v0.7.3 · 游戏库浏览
 
 按 Ctrl+F 搜索，在搜索框按 Esc 清空关键词。游戏详情中按 Alt+左方向键返回游戏库，保留页码和滚动位置。游戏库根据宽度显示 3 至 6 列，每页最多 24 款。[设计记录](docs/decisions/005-library.md)
@@ -76,10 +82,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.3"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.4"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.3，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.4，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 

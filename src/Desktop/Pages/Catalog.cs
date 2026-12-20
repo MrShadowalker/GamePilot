@@ -2,10 +2,11 @@ using System.Windows.Controls.Primitives;
 namespace GamePilot;
 partial class Shell
 {
-    void ClearCatalog(GameSource source = GameSource.All)
+    void ClearCatalog(GameSource source = GameSource.All, bool favorites = false)
     {
         filter = ""; catalogPage = 0; catalogOffset = 0;
         prefs.Catalog.ClearFilters(source);
+        prefs.Catalog.Favorites = favorites;
         Save();
     }
 
@@ -40,6 +41,7 @@ partial class Shell
         var pages = Row();
         void Fill()
         {
+            artGeneration++;
             hint.Visibility = filter == "" ? Visibility.Visible : Visibility.Collapsed;
             list.Children.Clear();
             var matches = q.Apply(games, prefs.Stars, totals, filter).ToList();

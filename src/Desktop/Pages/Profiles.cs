@@ -20,18 +20,8 @@ partial class Shell
         var g = games.FirstOrDefault(x => x.Id == selected);
         if (g == null) { body.Children.Add(ActionBtn("返回游戏库", ReturnToCatalog)); return; }
         var profile = prefs.For(g.Id);
-        var hero = Cover(g, true); hero.Height = 206;
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(Text((g.Local ? "本地游戏" : "STEAM    /    " + g.Id) + "      ·      " + Played(g) + (g.Bytes > 0 ? $"      ·      {g.Bytes / 1073741824d:N1} GiB" : ""), 13, lime, true));
-        info.Children.Add(Gap(10)); info.Children.Add(Text(g.Name, 30, fg, true)); info.Children.Add(Gap(22));
-        var row = Row();
-        if (!g.Running) row.Children.Add(ActionBtn("启动游戏", () => Launch(g), true, "\uE768"));
-        if (g.Id == "690790" && CanReport()) Append(row, ActionBtn("训练报告", Report));
-        Append(row, ActionBtn("游戏目录", () => OpenFolder(g))); Append(row, Star(g));
-        Append(row, ActionBtn("返回游戏库", ReturnToCatalog));
-        info.Children.Add(row);
-        hero.Child = new Border { Child = info, Padding = new(26), CornerRadius = new(16), Background = Fade("#FA101418", "#38101418") }; body.Children.Add(hero);
-        var plays = history.Rows.Where(x => x.Id == g.Id).ToList(); body.Children.Add(Gap(14)); Line("累计游玩    " + TotalLabel(g, plays.Sum(x => x.Seconds)), "本地记录    /    " + plays.Select(x => x.Session).Distinct().Count() + " 次    ·    今日 " + PlayHistory.Duration(plays.Where(x => x.Day == Today).Sum(x => x.Seconds)), ActionBtn("数据中心", () => Go("数据中心")));
+        body.Children.Add(Spotlight(g,true));
+        GameStats(g);
         if (!g.Local) Line("成就与攻略", "查看当前账号的本机进度、解锁条件和攻略。", ActionBtn("查看成就", () => OpenAchievements(g.Id)));
         Section("游戏专属设置", "HUD 管理", () => Go("HUD 管理"));
         Line("GamePilot HUD", Detect.Rally(g) ? "默认隐藏，保留 Rally Pilot 独立导航。" : !prefs.Hud.Enabled || !prefs.Detect ? "全局 HUD 或自动识别已关闭。" : "仅在游戏窗口位于前台时显示。", Choice(["默认", "显示", "隐藏"], profile.Hud == null ? 0 : profile.Hud == true ? 1 : 2, i => profile.Hud = i == 0 ? null : i == 1));

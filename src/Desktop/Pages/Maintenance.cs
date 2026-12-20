@@ -9,6 +9,12 @@ partial class Shell
     string updateStatus = "启动时可自动检查，游戏中推迟安装";
     ReleaseInfo? release;
     string? downloaded;
+    public void RequestCheck()
+    {
+        if (!closing && prefs.CheckUpdates && !rollback && !autoPending && !updating && downloaded == null)
+            _ = CheckRelease(true);
+    }
+
     void BeginUpdates()
     {
         timer.Tick += (_, _) =>

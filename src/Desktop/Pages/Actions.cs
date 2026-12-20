@@ -110,7 +110,7 @@ partial class Shell
     }
     void Settings()
     {
-        void Setting(string label, string info, Button action)
+        void Setting(string label, string info, FrameworkElement action)
         {
             var p = new StackPanel(); p.Children.Add(Text(label, 16, fg, true)); p.Children.Add(Gap(7));
             var detail = Text(info, 13, sub); detail.ToolTip = info; p.Children.Add(detail);
@@ -118,6 +118,8 @@ partial class Shell
         }
         SettingsTabs();
         if (!generalSettings) { Maintenance(); StoragePanel(); return; }
+        Setting("界面主题", "只改变桌面界面，保留游戏内 HUD 和插件配色。", ThemeButtons());
+        Setting("界面动效", prefs.ReduceMotion ? "已关闭切页和封面动效。" : "跟随 Windows 动画设置。", ActionBtn(prefs.ReduceMotion ? "跟随系统" : "关闭动效", () => { prefs.ReduceMotion = !prefs.ReduceMotion; Save(); Render(); }));
         Setting("自动识别游戏", "在托盘中也能识别游戏并管理会话插件。关闭后停止会话和 HUD。", ActionBtn(prefs.Detect ? "关闭识别" : "开启识别", () => { prefs.Detect = !prefs.Detect; Save(); SyncLive(); Render(); }));
         Setting("关闭窗口时", prefs.Tray ? "最小化到通知区域，可通过托盘菜单退出。" : "退出 GamePilot，并停止由它托管的采集。", ActionBtn(prefs.Tray ? "改为退出" : "改为最小化", () => { prefs.Tray = !prefs.Tray; Save(); Render(); }));
         Setting("Steam 游戏库", Library.Steam == "" ? "未检测到 Steam" : Library.Steam, ActionBtn("重新扫描", () => _ = Refresh()));

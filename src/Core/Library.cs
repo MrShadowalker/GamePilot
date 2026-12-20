@@ -6,6 +6,8 @@ namespace GamePilot.Core;
 
 public class Preferences
 {
+    public bool Glitch { get; set; }
+    public bool ReduceMotion { get; set; }
     public bool CheckUpdates { get; set; } = true;
     public bool DownloadUpdates { get; set; }
     public bool InstallUpdates { get; set; }
