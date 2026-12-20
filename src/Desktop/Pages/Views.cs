@@ -54,6 +54,7 @@ partial class Shell
     }
     void Render()
     {
+        statusLabel = null; downloadBar = null;
         catalogDelay?.Stop();
         catalogDelay = null;
         catalogSearch = null;
@@ -69,7 +70,6 @@ partial class Shell
         Append(tools, Small("\uE72C", "重新扫描游戏和插件数据", () => _ = Refresh()));
         Append(tools, ActionBtn("添加游戏", AddGame, false, "\uE710"));
         }
-        else Append(tools,ActionBtn("退出 GamePilot",Quit));
         var head = Pair(PageTitle(page switch { "成就攻略" or "驾驶中心" => "数据中心", "插件市场" => "插件中心", _ => page }), tools); body.Children.Add(head); body.Children.Add(Gap(18));
         if (warning != "") { body.Children.Add(Text(warning, 13, "#FFC974")); body.Children.Add(Gap(12)); }
         if (page is "驾驶中心" or "成就攻略" or "数据中心") DataTabs();

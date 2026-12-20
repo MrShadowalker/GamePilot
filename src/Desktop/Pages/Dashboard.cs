@@ -52,7 +52,7 @@ partial class Shell
             var date = Text(days == 7 ? day.ToString("MM/dd") : day.Day.ToString(), 12, day == Today ? lime : sub); date.HorizontalAlignment = HorizontalAlignment.Center; col.Children.Add(date); chart.Children.Add(col);
         }
         body.Children.Add(Box(chart, card, 14, 17));
-        Section("游戏时长排行", "统计设置", () => Go("设置"));
+        Section("游戏时长排行", "游戏识别设置", () => OpenSettings(SettingsArea.Games));
         if (rank.Count == 0) Line("还没有游玩记录", "从本版首次识别游戏起统计。此前的 Steam 时长不计入。", ActionBtn("浏览游戏库", () => Go("游戏库")));
         foreach (var item in rank)
         {

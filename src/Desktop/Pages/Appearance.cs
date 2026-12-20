@@ -81,10 +81,6 @@ partial class Shell
         brand.Margin = new Thickness(0,0,0,29);
         DockTop(rail,brand);
         var bottom = new StackPanel();
-        bottom.Children.Add(Mono(glitch ? "//  VISUAL MODE" : "APPEARANCE",sub,11));
-        bottom.Children.Add(Gap(9));
-        bottom.Children.Add(ThemeButtons());
-        bottom.Children.Add(Gap(20));
         bottom.Children.Add(new Border { Background=Brush(dim),Height=1 });
         bottom.Children.Add(Gap(16));
         bottom.Children.Add(Text("●   本地模式",12,lime,true));
@@ -102,14 +98,15 @@ partial class Shell
         foreach (bool art in new[]{false,true})
         {
             string label = art ? "故障" : "极光";
-            var b = ActionBtn(label,() => {
+            var b = Button(ThemePreview(art),() => {
                 if (glitch == art) return;
                 double y=screen.VerticalOffset;
                 SetAppearance(art,true);
                 Render(); screen.ScrollToVerticalOffset(y); EnterPage();
-            },art==glitch,art ? "\uE945" : "\uE790");
-            b.Margin = new Thickness(2);
-            b.Padding = new Thickness(4,0,4,0);
+            },card,0,double.NaN);
+            b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            b.Margin = new Thickness(art ? 6 : 0,0,art ? 0 : 6,0);
+            System.Windows.Automation.AutomationProperties.SetName(b,label + (art==glitch ? " · 当前主题" : " · 切换主题"));
             b.ToolTip = (art ? "故障艺术" : "极光科技") + (art==glitch ? " · 当前主题" : " · 切换主题");
             choices.Children.Add(b);
         }

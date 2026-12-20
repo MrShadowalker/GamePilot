@@ -108,33 +108,4 @@ partial class Shell
         }
         if (visible.Count == 0) body.Children.Add(Text("没有匹配的插件，请调整筛选或前往插件市场。", 14, sub));
     }
-    void Settings()
-    {
-        void Setting(string label, string info, FrameworkElement action)
-        {
-            var p = new StackPanel(); p.Children.Add(Text(label, 16, fg, true)); p.Children.Add(Gap(7));
-            var detail = Text(info, 13, sub); detail.ToolTip = info; p.Children.Add(detail);
-            body.Children.Add(Box(Pair(p, action), card, 12, 20)); body.Children.Add(Gap(14));
-        }
-        SettingsTabs();
-        if (!generalSettings) { Maintenance(); StoragePanel(); return; }
-        Setting("界面主题", "只改变桌面界面，保留游戏内 HUD 和插件配色。", ThemeButtons());
-        Setting("界面动效", prefs.ReduceMotion ? "已关闭切页和封面动效。" : "跟随 Windows 动画设置。", ActionBtn(prefs.ReduceMotion ? "跟随系统" : "关闭动效", () => { prefs.ReduceMotion = !prefs.ReduceMotion; Save(); Render(); }));
-        Setting("自动识别游戏", "在托盘中也能识别游戏并管理会话插件。关闭后停止会话和 HUD。", ActionBtn(prefs.Detect ? "关闭识别" : "开启识别", () => { prefs.Detect = !prefs.Detect; Save(); SyncLive(); Render(); }));
-        Setting("关闭窗口时", prefs.Tray ? "最小化到通知区域，可通过托盘菜单退出。" : "退出 GamePilot，并停止由它托管的采集。", ActionBtn(prefs.Tray ? "改为退出" : "改为最小化", () => { prefs.Tray = !prefs.Tray; Save(); Render(); }));
-        Setting("Steam 游戏库", Library.Steam == "" ? "未检测到 Steam" : Library.Steam, ActionBtn("重新扫描", () => _ = Refresh()));
-        Setting("Rally Pilot 训练报告目录", prefs.ReportFolder, ActionBtn("选择目录", () =>
-        {
-            var picker = new Microsoft.Win32.OpenFolderDialog { Title = "选择包含 runs.json 的报告目录" };
-            if (picker.ShowDialog(this) == true)
-            {
-                if (!File.Exists(Path.Combine(picker.FolderName, "runs.json"))) { notice.Text = "此目录缺少 runs.json"; return; }
-                prefs.ReportFolder = picker.FolderName; pulse = new("等待心跳"); Save(); _ = Refresh();
-            }
-        }));
-        Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
-        Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text($"GamePilot   /   {ReleaseFeed.Current}     ·     Windows x64     ·     本地运行", 13, sub));
-        body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
-    }
 }

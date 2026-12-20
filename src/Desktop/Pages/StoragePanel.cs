@@ -2,24 +2,10 @@ namespace GamePilot;
 
 partial class Shell
 {
-    bool generalSettings, cacheBusy;
+    bool cacheBusy;
     string cacheStatus = "只清理已安装版本的完整下载包和未修改的解压副本";
     ProgressBar? downloadBar;
     double downloadPercent;
-    void SettingsTabs()
-    {
-        var tabs = Row();
-        foreach (var general in new[] { false,true })
-        {
-            bool selected = general == generalSettings;
-            var b = Button(Text(general ? "常规与路径" : "更新与恢复",14,selected ? lime : fg,selected),
-                () => { generalSettings = general; screen.ScrollToTop(); Render(); },selected ? "#304026" : hover,15,36);
-            Append(tabs,b,general ? 8 : 0);
-        }
-        body.Children.Add(tabs);
-        body.Children.Add(Gap(18));
-    }
-
     async Task CacheAction(bool clean, bool automatic = false)
     {
         if (cacheBusy || (preview && clean)) return;
@@ -74,10 +60,15 @@ partial class Shell
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { summary = "无法读取备份目录"; }
         Card("备份与恢复",summary,"含设置、时长和驾驶档案。恢复前自动留存快照，不含游戏存档和原始遥测。",files);
+        SettingsHeading("空间管理");
         var cache = Row();
         Append(cache,ActionBtn("扫描",() => _ = CacheAction(false)));
         Append(cache,ActionBtn("清理缓存",() => _ = CacheAction(true)));
         Card("更新缓存",cacheStatus,"更新成功后自动清理。保留续传文件、回退版本、数据库与个人备份。",cache);
+    }
+
+    void InstallationFolder()
+    {
         bool managed = home.StartsWith(UpdateHandoff.Installation.Versions + Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
         var folder = Row();
         Append(folder,ActionBtn("打开目录",() => Open(managed ? InstallState.Programs : home)));

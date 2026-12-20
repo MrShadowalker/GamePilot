@@ -4,9 +4,13 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
+## v0.7.5 · 分类设置
+
+打开「设置」选择分类。常规管理窗口关闭行为和退出，外观提供主题预览与动效开关，游戏与插件管理识别和目录，数据与存储管理备份、恢复和缓存，软件更新管理下载、安装与通道。[设置设计记录](docs/decisions/007-settings.md)
+
 ## v0.7.4 · 极光与故障
 
-侧栏底部切换「极光」和「故障」，在「设置 → 常规与路径」关闭动效。主题仅作用于桌面窗口。首页用封面右下角的箭头切换游戏，点击统计项进入相应页面。详情页将平台累计时长与本机今日记录分开。
+在「设置 → 外观」切换「极光科技」和「故障艺术」，也可开启「减少动态效果」。主题仅作用于桌面窗口。首页用封面右下角的箭头切换游戏，点击统计项进入相应页面。详情页将平台累计时长与本机今日记录分开。
 
 运行中的 v0.7.4 起可用 `GamePilot.exe --check-updates` 请求检查更新，沿用已启用的更新选项和空闲保护。详见[外观与交互](docs/decisions/006-appearance.md)。
 
@@ -16,7 +20,7 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 ## v0.7.2 · 固定启动入口与中断恢复
 
-通过更新升级后，从开始菜单或原有 GamePilot 快捷方式启动。设置分为「更新与恢复」和「常规与路径」。可查看最近备份、扫描和清理缓存、打开安装目录。更新中断时请从固定入口重新启动，详见[恢复设计](docs/decisions/004-installation.md)。
+通过更新升级后，从开始菜单或原有 GamePilot 快捷方式启动。可查看最近备份、扫描和清理缓存、打开安装目录。更新中断时请从固定入口重新启动，详见[恢复设计](docs/decisions/004-installation.md)。
 
 设置页显示下载进度、暂停与续传状态。安装期间保留旧文件与数据库，新版启动并完成首次界面加载后确认交接。详见[发布验证记录](docs/decisions/003-upgrade.md)。
 
@@ -82,10 +86,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.4"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.5"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.4，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.5，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 

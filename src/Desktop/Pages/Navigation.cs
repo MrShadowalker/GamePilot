@@ -32,6 +32,7 @@ partial class Shell
 
     void Navigate(string name)
     {
+        if (name == "设置" && page != "设置" && release != null) { OpenSettings(SettingsArea.Updates); return; }
         if (name == "驾驶中心") { driveGame = driverFilter = runKey = null; }
         if (name == "成就攻略") { OpenAchievements(null); return; }
         Go(name);

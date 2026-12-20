@@ -57,7 +57,7 @@ partial class Shell
                 $"发现 v{info.Version}   ·   {info.Size/1048576.0:N1} MB   ·   {info.Notes}";
             if (release != null)
             {
-                notice.Text = $"有新版本 v{info.Version}，请查看设置";
+                notice.Text = $"有新版本 v{info.Version}，设置 → 软件更新";
                 autoPending = automatic && prefs.DownloadUpdates;
                 if (autoPending) updateStatus += "   ·   等待空闲时下载";
             }
@@ -172,39 +172,38 @@ partial class Shell
             downloadBar = new ProgressBar { Value = downloadPercent, Height = 5, Foreground = Brush(lime), Background = Brush(dim), BorderThickness = new Thickness(0) };
             content.Children.Add(downloadBar);
         }
-        content.Children.Add(Gap(14));
-        var options = new WrapPanel();
-        void Toggle(string name,bool value,Action toggle)
+        body.Children.Add(Box(content,card,12,18));
+        SettingsHeading("自动更新");
+        void Toggle(string name,string description,bool value,Action toggle)
         {
-            var btn = ActionBtn((value ? "✓  " : "○  ") + name, () =>
+            var btn = Switch(value, () =>
             {
                 if (updating) return;
                 toggle(); autoPending = false; Save(); Render();
-            },false);
-            btn.Background = Brush(value ? "#304026" : hover);
+            });
             btn.ToolTip = (value ? "已开启，点击关闭" : "已关闭，点击开启") + " · " + name;
             System.Windows.Automation.AutomationProperties.SetName(btn,name + (value ? " 已开启" : " 已关闭"));
             btn.IsEnabled = !updating;
-            btn.Margin = new Thickness(0,0,8,6);
-            options.Children.Add(btn);
+            Setting(name,description,btn);
         }
-        Toggle("启动检查",prefs.CheckUpdates,() => {
+        Toggle("启动检查","打开 GamePilot 时检查新版本。关闭后也会停用自动下载和安装。",prefs.CheckUpdates,() => {
             prefs.CheckUpdates = !prefs.CheckUpdates;
             if (!prefs.CheckUpdates) prefs.DownloadUpdates = prefs.InstallUpdates = false;
         });
-        Toggle("空闲下载",prefs.DownloadUpdates,() => {
+        Toggle("空闲下载","游戏和采集结束后自动下载并校验更新包。",prefs.DownloadUpdates,() => {
             prefs.DownloadUpdates = !prefs.DownloadUpdates;
             if (prefs.DownloadUpdates) prefs.CheckUpdates = true; else prefs.InstallUpdates = false;
         });
-        Toggle("自动安装并重启",prefs.InstallUpdates,() => {
+        Toggle("自动安装并重启","安装前备份数据，完成后重新启动 GamePilot。",prefs.InstallUpdates,() => {
             prefs.InstallUpdates = !prefs.InstallUpdates;
             if (prefs.InstallUpdates) prefs.DownloadUpdates = prefs.CheckUpdates = true;
         });
-        Toggle("测试通道",prefs.PreviewChannel,() => {
+        SettingsHeading("发布通道");
+        Toggle("测试通道","提前体验测试版本。关闭时使用正式通道。",prefs.PreviewChannel,() => {
             prefs.PreviewChannel = !prefs.PreviewChannel; release = null; downloaded = null;
             updateStatus = "通道已切换，请重新检查";
         });
-        content.Children.Add(options);
-        body.Children.Add(Box(content,card,12,18)); body.Children.Add(Gap(14));
+        SettingsHeading("安装位置");
+        InstallationFolder();
     }
 }
