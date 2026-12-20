@@ -32,6 +32,7 @@ partial class Shell
         info.Children.Add(row);
         hero.Child = new Border { Child = info, Padding = new(26), CornerRadius = new(16), Background = Fade("#FA101418", "#38101418") }; body.Children.Add(hero);
         var plays = history.Rows.Where(x => x.Id == g.Id).ToList(); body.Children.Add(Gap(14)); Line("累计游玩    " + TotalLabel(g, plays.Sum(x => x.Seconds)), "本地记录    /    " + plays.Select(x => x.Session).Distinct().Count() + " 次    ·    今日 " + PlayHistory.Duration(plays.Where(x => x.Day == Today).Sum(x => x.Seconds)), ActionBtn("数据中心", () => Go("数据中心")));
+        if (!g.Local) Line("成就与攻略", "查看当前账号的本机进度、解锁条件和攻略。", ActionBtn("查看成就", () => OpenAchievements(g.Id)));
         Section("游戏专属设置", "HUD 管理", () => Go("HUD 管理"));
         Line("GamePilot HUD", Detect.Rally(g) ? "默认隐藏，保留 Rally Pilot 独立导航。" : !prefs.Hud.Enabled || !prefs.Detect ? "全局 HUD 或自动识别已关闭。" : "仅在游戏窗口位于前台时显示。", Choice(["默认", "显示", "隐藏"], profile.Hud == null ? 0 : profile.Hud == true ? 1 : 2, i => profile.Hud = i == 0 ? null : i == 1));
         var plan = CapabilityPlan.Resolve(g.Id, plugins.Where(On), profile, DrivingFeed);
@@ -40,7 +41,8 @@ partial class Shell
             var id = p.Info.Id; var off = profile.Off.Contains(id);
             Line(p.Info.Name, !On(p) ? "已全局停用" : !prefs.Detect ? "自动识别已关闭" : off ? "本游戏已停用" : StateText(p.Info, plan, sessions.State(g.Id, id)), !On(p) ? ActionBtn("插件中心", () => Go("插件中心")) : Choice(["自动", "停用"], off ? 1 : 0, i => { if (i == 1) profile.Off.Add(id); else profile.Off.Remove(id); }));
         }
-        Line("驾驶中心", "选择玩家，分析已完成的驾驶记录或导入其他游戏的标准数据。", ActionBtn("驾驶分析", () => { driveGame = g.Id; driverFilter = null; Go("驾驶中心"); }));
+        if (GamePilot.Core.Adapters.DrivingSource.For(g) is { } source) TelemetryLine(g, source);
+        if (GamePilot.Core.Adapters.DrivingSource.Supports(g)) Line("驾驶中心", "选择玩家，分析已完成的驾驶记录或导入其他游戏的标准数据。", ActionBtn("驾驶分析", () => { driveGame = GamePilot.Core.Adapters.DrivingSource.For(g)?.Id ?? (Detect.Rally(g) ? "690790" : g.Id); driverFilter = null; runKey = null; Go("驾驶中心"); }));
         if (g.Id == "690790" && results.TryGetValue("Rally", out var data))
         {
             Section("Rally Pilot   /   只读训练报告", "插件中心", () => Go("插件中心"));
@@ -58,7 +60,7 @@ partial class Shell
     {
         var o = prefs.Hud;
         var backdrop = new Grid { Height = 206 };
-        var g = games.FirstOrDefault(x => x.Running) ?? games.FirstOrDefault();
+        var g = games.FirstOrDefault(x => x.Running) ?? games.FirstOrDefault(x => x.Id == selected) ?? games.FirstOrDefault();
         if (g != null) backdrop.Children.Add(Cover(g, true));
         backdrop.Children.Add(new Border { Background = Fade("#70101418", "#20101418", 90), CornerRadius = new(16) });
         var badge = Box(Text("效果预览", 12, fg, true), "#A0101418", 8, 8); badge.VerticalAlignment = VerticalAlignment.Top; badge.HorizontalAlignment = HorizontalAlignment.Left; badge.Margin = new(14); backdrop.Children.Add(badge);

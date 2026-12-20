@@ -62,12 +62,13 @@ partial class Shell
     async void ImportDrive()
     {
         if (importing) return;
-        var file = new Microsoft.Win32.OpenFileDialog { Filter = "标准驾驶 CSV 或 Rally Pilot samples.csv|*.csv", Title = "选择驾驶数据" };
+        var file = new Microsoft.Win32.OpenFileDialog { Filter = "驾驶数据|*.csv;*.wrcbin;*.fh5bin|标准驾驶 CSV 或 Rally Pilot samples.csv|*.csv|EA SPORTS WRC|*.wrcbin|Forza Horizon 5|*.fh5bin", Title = "选择驾驶数据" };
         if (file.ShowDialog(this) != true) return;
         var window = DrivingDialog("导入驾驶数据", out var form);
         var available = games.ToList();
         if (!available.Any(g => g.Id == RallyBridge.GameId)) available.Add(new(RallyBridge.GameId, "DiRT Rally 2.0", "", 0, 0));
-        var game = Selection(form, "游戏", available.Select(g => g.Name), available.FindIndex(g => g.Id == (driveGame ?? RallyBridge.GameId)));
+        if (DrivingSource.FileSource(file.FileName) is { } source) available = [source.Entry];
+        var game = Selection(form, "游戏", available.Select(g => g.Name), Math.Max(0, available.FindIndex(g => g.Id == (driveGame ?? RallyBridge.GameId))));
         var players = drivers.Drivers.ToList();
         var driver = Selection(form, "驾驶员", new[] { "待确认" }.Concat(players.Select(d => d.Name)), players.FindIndex(d => d.Id == driverFilter) + 1);
         var track = Input(form, "路线（可选）", 90);

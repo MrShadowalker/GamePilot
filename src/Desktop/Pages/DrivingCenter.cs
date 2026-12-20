@@ -8,16 +8,18 @@ partial class Shell
     static string Percent(double? v) => v is null ? "未知" : v.Value.ToString("P1");
     static string Speed(double? v) => v == null ? "未知" : $"{v:N1} km/h";
     string DriverName(string? id) => drivers.Drivers.Find(x => x.Id == id)?.Name ?? "待确认";
+    GamePilot.Core.Adapters.DrivingSource? SelectedNative => driveGame == null ? null :
+        GamePilot.Core.Adapters.DrivingSource.For(new Game(driveGame, "", "", 0, 0));
     void DrivingPage()
     {
         if (pulseText.Parent is Panel parent) parent.Children.Remove(pulseText);
         UpdatePulse();
         var actions = Row();
         Append(actions, ActionBtn("玩家管理", () => EditDriver(driverFilter)));
-        if (RallyEnabled) Append(actions, ActionBtn(bridgeBusy ? "同步中" : "同步跑次", async () => await SyncDrives()));
-        Append(actions, ActionBtn("导入 CSV", ImportDrive, true));
+        if (RallyEnabled && SelectedNative == null) Append(actions, ActionBtn(bridgeBusy ? "同步中" : "同步跑次", async () => await SyncDrives()));
+        Append(actions, ActionBtn("导入数据", ImportDrive, true));
         var status = new StackPanel(); status.Children.Add(pulseText); status.Children.Add(Gap(5));
-        var detail = Text(syncNote + (RallyEnabled ? recorder.Label : ""), 12, sub); detail.ToolTip = detail.Text; status.Children.Add(detail);
+        var detail = Text(SelectedNative is { } native ? $"本机 UDP {native.Port} · 结束后自动归档" : syncNote + (RallyEnabled ? recorder.Label : ""), 12, sub); detail.ToolTip = detail.Text; status.Children.Add(detail);
         body.Children.Add(Box(Pair(status, actions), card, 12, 14)); body.Children.Add(Gap(14));
         var filters = new WrapPanel();
         void Filter(string label, string? id)
@@ -38,7 +40,7 @@ partial class Shell
         var selectedRun = runs.Find(r => r.Key == runKey) ?? runs.FirstOrDefault();
         if (selectedRun == null)
         {
-            body.Children.Add(Gap(18)); body.Children.Add(Box(Text("没有匹配的跑次。可同步 Rally Pilot，或导入标准驾驶 CSV。", 14, sub), card, 14, 24)); return;
+            body.Children.Add(Gap(18)); body.Children.Add(Box(Text("没有匹配的跑次。可导入驾驶文件，或结束一次采集后查看。", 14, sub), card, 14, 24)); return;
         }
         var run = selectedRun; var s = run.Stats;
         var owner = drivers.Owner(run);
@@ -62,7 +64,7 @@ partial class Shell
         Stat("转向变化率", s.SteeringRate is double rate ? $"{rate:N2} /秒" : "未知", "每秒归一化转向量的绝对变化，不代表方向盘角度");
         body.Children.Add(tiles);
         var prior = drivers.Baseline(run).ToList();
-        var baseline = prior.Count == 0 ? "暂无同条件基准，保留本场数据。" : $"此前同条件 {prior.Count} 场  ·  平均制动占比 {Percent(prior.Average(x => x.Stats.BrakeShare))}";
+        var baseline = !run.Complete ? "未确认完赛，仅展示本场数据。" : prior.Count == 0 ? "暂无同条件基准，保留本场数据。" : $"此前同条件 {prior.Count} 场  ·  平均制动占比 {Percent(prior.Average(x => x.Stats.BrakeShare))}";
         var insight = s.BrakeKnownMs < 10000 || s.BrakeKnownMs < s.MovingMs * .9 ? "刹车通道有效时长不足，暂不评价。" :
             s.BrakeEvents == 0 ? "未发现持续制动。可在低速练习区练习提前、平稳地制动。" :
             $"记录到 {s.BrakeEvents} 次持续制动。可结合入弯位置复查制动时机。";

@@ -38,7 +38,8 @@ partial class Shell
     void Extensions()
     {
         body.Children.Add(Text("会话插件随游戏启停，数据插件按需读取。开关只控制 GamePilot 内的插件。", 14, sub)); body.Children.Add(Gap(20));
-        foreach (var plugin in plugins)
+        var visible = plugins.Where(PluginMatches).ToList();
+        foreach (var plugin in visible)
         {
             var p = plugin.Info; bool active = On(plugin);
             var block = new StackPanel();
@@ -60,7 +61,8 @@ partial class Shell
                 }
                 Save(); SyncLive(); _ = Refresh();
             }, !active);
-            Append(tools, toggle); block.Children.Add(Pair(title, tools)); block.Children.Add(Gap(6)); block.Children.Add(Text(p.Description, 13, sub));
+            if (catalog.Contains(plugin)) Append(tools, ActionBtn("卸载", () => Register(plugin)));
+            Append(tools, toggle); block.Children.Add(Pair(title, tools)); block.Children.Add(Gap(6)); block.Children.Add(Text(p.Description, 13, sub)); block.Children.Add(Gap(6)); block.Children.Add(Text(Describe(p), 12, sub));
             if (p.Api == 2)
             {
                 var capabilities = new List<string>();
@@ -98,7 +100,7 @@ partial class Shell
             else block.Children.Add(Text(active ? "读取中…" : "已停用", 14, sub));
             body.Children.Add(Box(block, card, 14, 22)); body.Children.Add(Gap(14));
         }
-        if (plugins.Count == 0) body.Children.Add(Text("未发现插件，请检查应用旁的 plugins 目录。", 14, sub));
+        if (visible.Count == 0) body.Children.Add(Text("没有匹配的插件，请调整筛选或前往插件市场。", 14, sub));
     }
     void Settings()
     {
@@ -109,7 +111,7 @@ partial class Shell
             body.Children.Add(Box(Pair(p, action), card, 12, 20)); body.Children.Add(Gap(14));
         }
         Setting("自动识别游戏", "在托盘中也能识别游戏并管理会话插件。关闭后停止会话和 HUD。", ActionBtn(prefs.Detect ? "关闭识别" : "开启识别", () => { prefs.Detect = !prefs.Detect; Save(); SyncLive(); Render(); }));
-        Setting("关闭窗口时", prefs.Tray ? "最小化到通知区域，可通过托盘菜单退出。" : "退出 GamePilot，不影响游戏或 Rally Pilot。", ActionBtn(prefs.Tray ? "改为退出" : "改为最小化", () => { prefs.Tray = !prefs.Tray; Save(); Render(); }));
+        Setting("关闭窗口时", prefs.Tray ? "最小化到通知区域，可通过托盘菜单退出。" : "退出 GamePilot，并停止由它托管的采集。", ActionBtn(prefs.Tray ? "改为退出" : "改为最小化", () => { prefs.Tray = !prefs.Tray; Save(); Render(); }));
         Setting("Steam 游戏库", Library.Steam == "" ? "未检测到 Steam" : Library.Steam, ActionBtn("重新扫描", () => _ = Refresh()));
         Setting("Rally Pilot 训练报告目录", prefs.ReportFolder, ActionBtn("选择目录", () =>
         {
@@ -122,7 +124,7 @@ partial class Shell
         }));
         Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
         Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.5.0     ·     Windows x64     ·     本地运行", 13, sub));
+        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.6.0     ·     Windows x64     ·     本地运行", 13, sub));
         body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
     }
 }

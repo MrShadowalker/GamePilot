@@ -11,12 +11,21 @@ partial class Shell
     readonly TextBlock pulseText = Text("", 13, lime, true);
     readonly System.Windows.Threading.DispatcherTimer heartbeat = new() { Interval = TimeSpan.FromSeconds(2) };
     bool RallyEnabled => plugins.Any(p => p.Info.Id == "Rally" && On(p));
-    Manifest? DrivingFeed => RallyEnabled ? RallyBridge.Feed : null;
+    Manifest? DrivingFeed
+    {
+        get
+        {
+            var ids = games.Where(g => DrivingSource.For(g) != null && !prefs.For(g.Id).Off.Contains("telemetry")).Select(g => g.Id).ToList();
+            if (RallyEnabled) ids.Add(RallyBridge.GameId);
+            return ids.Count == 0 ? null : RallyBridge.Feed with { Id = "$driving", GameIds = ids.ToArray() };
+        }
+    }
     void StartDriving()
     {
         if (preview) return;
         try { drivers = DriverBook.Load(bookPath); }
         catch { bookInvalid = true; syncNote = "档案无法加载，原文件已保护，未覆盖。"; }
+        _ = RecoverCaptures();
         heartbeat.Tick += async (_, _) =>
         {
             var lease = sessions.Subscription(RallyBridge.GameId);
@@ -38,6 +47,8 @@ partial class Shell
     }
     void UpdatePulse()
     {
+        if (LiveLabel() is { } live) { pulseText.Text = live; return; }
+        if (SelectedNative is { } source) { pulseText.Text = source.Name + " · 采集器待机"; return; }
         pulseText.Text = !RallyEnabled ? "Rally Pilot 已停用" : pulse.Label + (pulse.Start == null ? "" :
             $"    ·    {pulse.Sample?.SpeedMps * 3.6:N0} km/h    油门 {Percent(pulse.Sample?.Throttle)}    制动 {Percent(pulse.Sample?.Brake)}");
     }
@@ -68,7 +79,7 @@ partial class Shell
             if (closing || folder != prefs.ReportFolder || !RallyEnabled) return;
             var changed = update.Runs.Where(r => drivers.Runs.GetValueOrDefault(r.Key) != r).ToList();
             if (changed.Count > 0 && !ChangeBook(book => { foreach (var run in changed) book.Runs[run.Key] = run; })) return;
-            syncNote = $"已连接 {update.Runs.Count} 场" + (update.Deferred > 0 ? $" · 暂缓 {update.Deferred}" : "") + (update.Failed > 0 ? $" · 异常 {update.Failed}" : "");
+            syncNote = $"DR2 已连接 {update.Runs.Count} 场" + (update.Deferred > 0 ? $" · 暂缓 {update.Deferred}" : "") + (update.Failed > 0 ? $" · 异常 {update.Failed}" : "");
             pulse = await Task.Run(() => bridge.Pulse(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         }
         catch (OperationCanceledException) { }

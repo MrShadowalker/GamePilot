@@ -34,7 +34,7 @@ partial class Shell
         paint.Tick += (_, _) => { try { DrawLive(); } catch { overlay?.Hide(); } };
         watch.Start();
     }
-    void StopLive() { recorder.Dispose(); Track([]); watch.Stop(); paint.Stop(); overlay?.Close(); sessions.Dispose(); }
+    void StopLive() { SyncCaptures([]); recorder.Dispose(); Track([]); watch.Stop(); paint.Stop(); overlay?.Close(); sessions.Dispose(); }
     bool Apply(HashSet<string> live)
     {
         if (closing) return false;
@@ -46,6 +46,7 @@ partial class Shell
         if (preview || closing) return;
         if (!prefs.Detect) games = games.Select(g => g with { Running = false }).ToList();
         recorder.Sync(RallyEnabled && games.Any(g => g.Running && Detect.Rally(g) && !prefs.For(g.Id).Off.Contains("Rally")));
+        SyncCaptures(games);
         Track(games);
         sessions.Sync(games, plugins.Where(On), prefs, DrivingFeed);
         lastPid = -1; lastStrip = "";
@@ -86,6 +87,7 @@ partial class Shell
     }
     void DrawLive()
     {
+        PublishCaptures();
         var state = string.Join("|", plugins.Where(p => p.Info.Scope == "session").Select(p => SessionSummary(p.Info.Id)));
         if (lastState != state) { lastState = state; if (IsVisible && page is "插件中心" or "游戏详情") Render(); }
         if (!prefs.Hud.Enabled || !games.Any(g => g.Running && Detect.Show(g, prefs))) { overlay?.Hide(); return; }

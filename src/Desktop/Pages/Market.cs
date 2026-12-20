@@ -14,7 +14,7 @@ partial class Shell
     {
         body.Children.Add(Pair(Text("本地目录    /    随版本提供，可离线安装", 14, sub), Choice(["全部", "可安装", "已安装"], marketFilter, i => marketFilter = i)));
         body.Children.Add(Gap(22));
-        var items = catalog.Concat(plugins.Where(p => !catalog.Contains(p))).Where(p => marketFilter == 0 || plugins.Contains(p) == (marketFilter == 2)).ToList();
+        var items = catalog.Concat(plugins.Where(p => !catalog.Contains(p))).Where(PluginMatches).Where(p => marketFilter == 0 || plugins.Contains(p) == (marketFilter == 2)).ToList();
         foreach (var p in items)
         {
             var installed = plugins.Contains(p); var optional = catalog.Contains(p);
@@ -25,7 +25,7 @@ partial class Shell
             stack.Children.Add(Gap(8)); stack.Children.Add(Text(p.Info.Description, 13, sub));
             stack.Children.Add(Gap(8)); stack.Children.Add(Text(Describe(p.Info) + "    /    " + p.Info.Id, 12, sub));
             var tools = Row();
-            if (installed) Append(tools, ActionBtn("管理", () => Go("插件中心")));
+            if (installed) Append(tools, ActionBtn("管理", () => { pluginSearch = p.Info.Name; pluginStatus = 0; Go("插件中心"); }));
             if (optional && !conflict) Append(tools, ActionBtn(installed ? "卸载" : "安装", () => Register(p), !installed));
             if (conflict) tools.Children.Add(Text("存在同名插件", 12, sub));
             body.Children.Add(Box(Pair(stack, tools), card, 15, 19)); body.Children.Add(Gap(12));

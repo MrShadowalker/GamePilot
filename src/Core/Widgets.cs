@@ -1,7 +1,7 @@
 namespace GamePilot.Core;
 public static class Widgets
 {
-    public static readonly string[] Names = ["时长", "时间", "今日", "累计", "游戏", "休息", "日期", "其他插件"];
+    public static readonly string[] Names = ["时长", "时间", "今日", "累计", "游戏", "休息", "日期", "车速", "油门", "制动", "转向", "赛段距离", "其他插件"];
     public static List<string> Order(OverlayOptions o) => (o.Order ?? []).Concat(Names).Where(Names.Contains).Distinct().ToList();
     public static bool Visible(OverlayOptions o, string name) => name switch { "时长" => o.Duration, "时间" => o.Clock, _ => !o.Hidden.Contains(name) };
     public static void Toggle(OverlayOptions o, string name)

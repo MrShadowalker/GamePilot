@@ -8,3 +8,8 @@ artifacts/
 local/
 
 /RallyPilot/
+
+*.wrcbin
+*.fh5bin
+*.partial
+*.indexed

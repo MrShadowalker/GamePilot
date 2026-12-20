@@ -52,19 +52,15 @@ partial class Shell
     void Render()
     {
         body.Children.Clear(); nav.Children.Clear();
-        foreach (var (name, icon) in new[] { ("首页", "\uE80F"), ("游戏库", "\uE7FC"), ("驾驶中心", "\uE7AD"), ("数据中心", "\uE9D9"), ("插件市场", "\uE719"), ("插件中心", "\uE74C"), ("HUD 管理", "\uE7F4"), ("设置", "\uE713") })
-        {
-            var active = page == name || page == "游戏详情" && name == "游戏库"; var r = Row(); var col = active ? lime : "#B1B8C4";
-            r.Children.Add(Glyph(icon, col, 18)); r.Children.Add(Text(name, 15, col, active, 15));
-            var b = Button(r, () => Go(name), active ? "#293229" : side, 16, 47);
-            b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 0, 0, 6); nav.Children.Add(b);
-        }
+        Navigation();
         if (notice.Parent is Panel old) old.Children.Remove(notice); var tools = Row(); tools.Children.Add(notice);
         Append(tools, Small("\uE72C", "重新扫描游戏和插件数据", () => _ = Refresh()));
         Append(tools, ActionBtn("添加游戏", AddGame, false, "\uE710"));
-        var head = Pair(Text(page, 26, fg, true), tools); body.Children.Add(head); body.Children.Add(Gap(24));
+        var head = Pair(Text(page switch { "成就攻略" or "驾驶中心" => "数据中心", "插件市场" => "插件中心", _ => page }, 26, fg, true), tools); body.Children.Add(head); body.Children.Add(Gap(24));
         if (warning != "") { body.Children.Add(Text(warning, 13, "#FFC974")); body.Children.Add(Gap(12)); }
-        switch (page) { case "首页": Home(); break; case "游戏库": Catalog(); break; case "驾驶中心": DrivingPage(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
+        if (page is "驾驶中心" or "成就攻略" or "数据中心") DataTabs();
+        if (page is "插件市场" or "插件中心") PluginTabs();
+        switch (page) { case "成就攻略": Achievements(); break; case "首页": Home(); break; case "游戏库": Catalog(); break; case "驾驶中心": DrivingPage(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
     }
     void Section(string title, string more, Action go)
     {

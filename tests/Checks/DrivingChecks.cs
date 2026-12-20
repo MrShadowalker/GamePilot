@@ -9,6 +9,8 @@ static class DrivingChecks
 {
     public static async Task Run(string dir, string output, Action<bool, string> check)
     {
+        WrcChecks.Run(dir, check);
+        await LiveChecks.Run(dir, check);
         var clock = Plugins.Discover(Path.Combine(output, "plugins")).Single(p => p.Info.Id == "Session");
         var observer = clock with { Info = clock.Info with { Requires = [Topics.Clock, Topics.Driving] } };
         Game car = new(RallyBridge.GameId, "Test", "", 0, 0, true);

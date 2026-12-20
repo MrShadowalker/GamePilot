@@ -6,6 +6,8 @@ namespace GamePilot.Core;
 
 public class Preferences
 {
+    public bool PinDriving { get; set; }
+    public bool PinAchievements { get; set; }
     public CatalogQuery Catalog { get; set; } = new();
     public HashSet<string> Installed { get; set; } = [];
     public bool Detect { get; set; } = true;

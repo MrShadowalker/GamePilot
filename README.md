@@ -4,20 +4,20 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.5.0 · 驾驶中心与平台时长
+## v0.6.0 · 跨游戏遥测、成就与专题导航
 
-[架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
+[设计依据](docs/design-decisions.md) · [平台接入](docs/platforms.md) · [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
 
 游戏详情页展示会话插件的依赖状态，插件中心列出能力声明。游玩计时和休息提醒使用同一个游戏会话时钟。关闭其中一个不会重置另一个的时钟。API 1 插件保持原有通信方式。
 
-进入[驾驶中心](docs/driving.md)管理跨游戏玩家、训练目标和已结束的驾驶记录。独立 Rally Pilot 通过本地文件只读接入。驾驶数据可按标准 CSV 导入，个人归属修正仅写入本机档案。
+进入[驾驶中心](docs/driving.md)管理跨游戏玩家、训练目标和已结束的驾驶记录。独立 Rally Pilot 通过本地文件只读接入。[WRC 和地平线 5](docs/live-driving.md) 支持按游戏启停的本机 UDP 接收、HUD 和自动归档，实际游戏联调待验证。驾驶数据可按标准 CSV 导入，个人归属修正仅写入本机档案。
 
 ## 快速开始
 
 需要 Windows x64 和 .NET 8 Desktop Runtime。使用发布包时完整解压，保留 plugins 和 catalog 目录，运行 GamePilot.exe。升级前先从托盘退出旧版。同一 Windows 会话只允许运行一个实例。
 
 1. 在游戏库选择封面进入游戏详情页。非 Steam 游戏请添加实际游戏的 exe，避免选择启动器。
-2. 在插件市场选择随包提供的可选插件。安装会在本机注册并启用插件，卸载会关闭实例并取消注册。离线包仍保留。插件中心提供全局开关，详情页可单独停用会话插件。
+2. 在插件中心的插件市场选择随包提供的可选插件。安装会在本机注册并启用插件，卸载会关闭实例并取消注册。离线包仍保留。插件中心提供全局开关，详情页可单独停用会话插件。
 3. 在 HUD 管理中选择组件、顺序和每行数量，切换到显示样式调整位置、背景、颜色及缩放。预览使用示例数值。游戏在前台且组件有数据时才显示，适合窗口及无边框模式。独占全屏或无法确定程序路径时可能不显示。
 4. 关闭窗口默认收进托盘，仍可检测游戏。完全退出后停止检测和计时。程序不注册开机自启。
 
@@ -26,6 +26,8 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 选择最近游玩、累计时长、名称或占用空间，再点同一项可反向排序。缺少时间或容量信息的游戏排在最后。累计时长优先读取当前 Steam 账号本地缓存的 Playtime。没有平台数据时回退到 GamePilot 本机计时，并标注来源。缺少两种记录时显示暂无记录。可组合来源、收藏、运行状态和多个搜索词。筛选和排序自动保存，搜索词只在当次运行保留。清空筛选会保留排序。
 
 ## 数据中心
+
+游玩时长、成就与攻略、驾驶中心共用数据中心。后两者可单独固定到侧栏。Steam 游戏详情提供成就入口，驾驶分析仅在已支持的驾驶游戏中显示。[成就缓存和攻略说明](docs/platforms.md)。
 
 Steam 累计页展示当前登录账号在本机已安装游戏中可读取的时长排行。数据来自客户端缓存，可能滞后。不会合并其他账号，不会补造历史日期，不需要 API 密钥。其他平台目前仅支持本机计时。
 
@@ -50,15 +52,16 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 
 ## 从源码构建
 
-安装 .NET 8 SDK 和 PowerShell 7。在项目根目录运行以下命令。
+安装 .NET 8 SDK 和 PowerShell 7。Node.js 22 或更高版本用于桥接及诊断脚本测试。在项目根目录运行以下命令。
 
 ```powershell
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.5.0"
+node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.6.0"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.5.0，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.6.0，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 

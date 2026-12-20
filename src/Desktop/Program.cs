@@ -87,7 +87,7 @@ partial class Shell : Window
         logo.Children.Add(Text("GamePilot", 21, fg, true, 10)); DockTop(rail, logo);
         var bottom = new StackPanel { Margin = new Thickness(11, 0, 0, 0) };
         bottom.Children.Add(Text("●   本地模式", 13, lime, true)); bottom.Children.Add(Gap(8)); bottom.Children.Add(foot); Bottom(rail, bottom);
-        rail.Children.Add(nav);
+        rail.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var main = new DockPanel { Margin = new Thickness(32, 22, 29, 10) };
         screen.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = System.Windows.Markup.XamlReader.Parse("""
   <Style TargetType="ScrollBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
@@ -137,7 +137,7 @@ partial class Shell : Window
         if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }
         Show();
     }
-    public void OpenDriving() { Go("驾驶中心"); if (!IsVisible || WindowState == WindowState.Minimized) Reveal(); }
+    public void OpenDriving() { Navigate("驾驶中心"); if (!IsVisible || WindowState == WindowState.Minimized) Reveal(); }
     public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
     void Save() { if (preview) return; try { prefs.Save(settings); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -165,15 +165,30 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.5.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.6.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+    }
+    static bool HasLabel(DependencyObject root, string label)
+    {
+        if (root is TextBlock text && text.Text == label) return true;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            if (HasLabel(child, label)) return true;
+        return false;
     }
     public async Task Preview(string folder)
     {
         Directory.CreateDirectory(folder); prefs = new Preferences(); await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "驾驶中心", "数据中心", "插件市场", "HUD 管理", "插件中心", "设置" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "插件市场", "HUD 管理", "插件中心", "设置" })
         {
-            Go(item);
+            if (item == "非驾驶详情")
+            {
+                var other = games.FirstOrDefault(g => g.Id == "2215430") ?? games.FirstOrDefault(g => !GamePilot.Core.Adapters.DrivingSource.Supports(g));
+                if (other == null) continue;
+                Details(other);
+                if (HasLabel(body, "驾驶中心")) throw new InvalidOperationException("Unrelated driving entry");
+            }
+            else Go(item);
+            if (HasLabel(nav, "驾驶中心") || HasLabel(nav, "插件市场")) throw new InvalidOperationException("Unexpected navigation");
             var root = (FrameworkElement)Content;
             root.Width = 1280; root.Height = 840; var size = new Size(1280, 840);
             root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
@@ -184,6 +199,13 @@ partial class Shell : Window
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(frame));
             using var stream = File.Create(Path.Combine(folder, item + ".png")); png.Save(stream);
         }
+        prefs.PinDriving = prefs.PinAchievements = true;
+        Go("驾驶中心");
+        if (!HasLabel(nav, "驾驶中心") || !HasLabel(nav, "成就攻略")) throw new InvalidOperationException("Missing shortcuts");
+        prefs.PinDriving = prefs.PinAchievements = false;
+        pluginSearch = "驾驶";
+        if (!plugins.Where(PluginMatches).Any(p => p.Info.Id == "Rally") || plugins.Where(PluginMatches).Any(p => p.Info.Id == "Storage")) throw new InvalidOperationException("Plugin search");
+        pluginSearch = "";
         if (games.Count > 0)
         {
             var first = games[0];
