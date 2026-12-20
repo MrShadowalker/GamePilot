@@ -1,5 +1,9 @@
 # GamePilot
 
+<img src="src/Desktop/Brand/mark.svg" width="80" alt="GamePilot" />
+
+开发中 · [品牌标识与封面优化](docs/decisions/009-brand.md) 尚未随正式版发布。
+
 Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记录本机游玩时长，通过会话插件和可组合 HUD 显示游戏信息。
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)

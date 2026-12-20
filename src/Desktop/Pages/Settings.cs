@@ -53,7 +53,7 @@ partial class Shell
                 SettingsHeading("界面主题");
                 body.Children.Add(ThemeButtons());
                 body.Children.Add(Gap(10));
-                body.Children.Add(Text("点击预览即可应用。游戏内 HUD 和插件配色保持不变。",13,sub));
+                body.Children.Add(Text("悬停预览动效，点击应用主题。游戏内 HUD 和插件配色保持不变。",13,sub));
                 SettingsHeading("动态效果");
                 Setting("减少动态效果",prefs.ReduceMotion ? "已关闭切页和封面动画。" : "跟随 Windows 的动画设置。",
                     Switch(prefs.ReduceMotion,()=>{ prefs.ReduceMotion=!prefs.ReduceMotion; Save(); Render(); }));
@@ -112,31 +112,17 @@ partial class Shell
         body.Children.Add(Gap(6));
     }
 
-    static FrameworkElement ThemePreview(bool art)
+    static FrameworkElement ThemePreview(bool art, FlightMark mark)
     {
         var panel = new StackPanel();
         string accent = art ? "#F43D3F" : "#56EBDD";
         var preview = new Grid { Height=126,ClipToBounds=true,Background=Fade(art ? "#0F0E15" : "#081329",art ? "#46202B" : "#15485E",15) };
-        var bands = new StackPanel { HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,
-            RenderTransform=new SkewTransform(-26,art ? -6 : 0),Margin=new Thickness(0,0,-15,0) };
-        foreach (string c in art ? new[]{accent,"#F3EDE2","#659DE9"} : new[]{accent,"#28B6D8","#597CFF"})
-        {
-            bands.Children.Add(new Border {Width=119-bands.Children.Count*14,Height=art ? 15 : 19,Background=Brush(c),
-                Margin=new Thickness(0,0,0,6),HorizontalAlignment=HorizontalAlignment.Right});
-        }
-        preview.Children.Add(bands);
-        var title = new StackPanel { Margin=new Thickness(18,0,0,0),VerticalAlignment=VerticalAlignment.Center };
-        title.Children.Add(Mono(art ? "//  GLITCH" : "//  AURORA",art ? "#FF797F" : accent));
-        title.Children.Add(Gap(6));
-        var word=Text(art ? "GAMEPILOT" : "GamePilot",art ? 31 : 26,art ? "#F3EDE2" : "#F0F7FF",!art);
-        word.FontFamily=art ? PosterFace : DisplayFace;
-        title.Children.Add(word);
-        title.Children.Add(Gap(10));
-        var swatches=Row();
-        foreach(string c in art ? new[]{"#F3EDE2","#F43D3F","#659DE9"} : new[]{"#F0F7FF","#56EBDD","#597CFF"})
-            swatches.Children.Add(new Border { Background=Brush(c),Width=21,Height=4,Margin=new Thickness(0,0,4,0) });
-        title.Children.Add(swatches);
-        preview.Children.Add(title);
+        preview.Children.Add(mark);
+        var label=Mono(art ? "//  GLITCH" : "//  AURORA",art ? "#FF797F" : accent,11);
+        label.HorizontalAlignment=HorizontalAlignment.Right;
+        label.VerticalAlignment=VerticalAlignment.Bottom;
+        label.Margin=new Thickness(0,0,12,7);
+        preview.Children.Add(label);
         panel.Children.Add(preview);
         var caption=Pair(Text(art ? "故障艺术" : "极光科技",15,fg,true),Text(art==glitch ? "当前主题" : "应用",13,art==glitch ? lime : sub));
         caption.Margin=new Thickness(15,12,15,12);

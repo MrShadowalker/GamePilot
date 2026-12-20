@@ -48,6 +48,7 @@ partial class Shell
 
     readonly DockPanel rail = new() { Margin = new Thickness(15,25,15,21) };
     readonly Border sidebar = new() { Width = 203 };
+    FlightMark identity = null!;
     string? navKey;
     bool Motion => !preview && IsVisible && SystemParameters.ClientAreaAnimation && !prefs.ReduceMotion;
     void SetAppearance(bool useGlitch, bool save)
@@ -62,21 +63,11 @@ partial class Shell
         sidebar.BorderThickness = new Thickness(0,0,1,0);
         foot.Foreground = Brush(sub); notice.Foreground = Brush(lime);
         rail.Children.Clear();
-        var logo = Row();
-        var mark = new Grid { Width=37, Height=36 };
-        for (int i=0;i<3;i++)
-        {
-            var stripe = new Border { Height=7,Width=29-i*6, Background=Brush(glitch ? new[]{"#F43D3F",fg,"#66BFFF"}[i] : i==2 ? "#628AFF" : lime),
-                RenderTransform=new SkewTransform(-24,0),Margin=new Thickness(5+i*2,5+10*i,0,0),
-                VerticalAlignment=VerticalAlignment.Top, HorizontalAlignment=HorizontalAlignment.Left };
-            mark.Children.Add(stripe);
-        }
-        logo.Children.Add(mark);
-        var word = Text(glitch ? "GAMEPILOT" : "GamePilot",glitch ? 25 : 21,fg,true,8);
-        word.FontFamily = glitch ? PosterFace : DisplayFace;
-        if (glitch) word.FontWeight = FontWeights.Normal;
-        logo.Children.Add(word);
-        var brand = Button(logo,()=>Go("首页"),side,6,44);
+        identity = new FlightMark(glitch);
+        var brand = Button(identity,()=> { Go("首页"); if (Motion) identity.Play(); },side,0,47);
+        brand.MouseEnter += (_,_)=> { if (Motion) identity.Play(); };
+        brand.GotKeyboardFocus += (_,_)=> { if (Motion) identity.Play(); };
+        System.Windows.Automation.AutomationProperties.SetName(brand,"GamePilot · 返回首页");
         brand.ToolTip = "返回首页";
         brand.Margin = new Thickness(0,0,0,29);
         DockTop(rail,brand);
@@ -98,12 +89,15 @@ partial class Shell
         foreach (bool art in new[]{false,true})
         {
             string label = art ? "故障" : "极光";
-            var b = Button(ThemePreview(art),() => {
-                if (glitch == art) return;
+            var sample = new FlightMark(art) { Width=246,Height=75 };
+            var b = Button(ThemePreview(art,sample),() => {
+                if (glitch == art) { if (Motion) sample.Play(); return; }
                 double y=screen.VerticalOffset;
                 SetAppearance(art,true);
                 Render(); screen.ScrollToVerticalOffset(y); EnterPage();
             },card,0,double.NaN);
+            b.MouseEnter += (_,_) => { if (Motion) sample.Play(); };
+            b.GotKeyboardFocus += (_,_) => { if (Motion) sample.Play(); };
             b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.Margin = new Thickness(art ? 6 : 0,0,art ? 0 : 6,0);
             System.Windows.Automation.AutomationProperties.SetName(b,label + (art==glitch ? " · 当前主题" : " · 切换主题"));
@@ -127,21 +121,35 @@ partial class Shell
         return line;
     }
 
+    Border EdgeTrace(Button target,bool selected=false)
+    {
+        var line=new Border { Height=2,IsHitTestVisible=false,Opacity=selected ? 1 : 0,
+            Background=Fade(glitch ? "#FF365D" : "#6789FF",glitch ? "#5CE8FF" : lime) };
+        void Pulse()
+        {
+            if (!Motion) return;
+            var scale=new ScaleTransform(1,1);
+            line.RenderTransform=scale;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(310)) {
+                FillBehavior=FillBehavior.Stop,EasingFunction=new CubicEase { EasingMode=EasingMode.EaseOut } });
+            if (!selected) line.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(520)) {
+                BeginTime=TimeSpan.Zero,FillBehavior=FillBehavior.Stop });
+        }
+        target.MouseEnter += (_,_) => Pulse();
+        target.GotKeyboardFocus += (_,_) => Pulse();
+        if (selected) line.Loaded += (_,_)=> Pulse();
+        return line;
+    }
+
     void EnterPage()
     {
         body.BeginAnimation(OpacityProperty,null);
         body.RenderTransform = Transform.Identity;
         if (!Motion) return;
+        if (glitch) { identity.Play(); return; }
         var shift = new TranslateTransform();
         body.RenderTransform = shift;
-        if (glitch)
-        {
-            var steps = new DoubleAnimationUsingKeyFrames { FillBehavior=FillBehavior.Stop };
-            foreach (var (ms,x) in new[]{(0,4),(40,-2),(75,1),(110,0)})
-                steps.KeyFrames.Add(new DiscreteDoubleKeyFrame(x,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))));
-            shift.BeginAnimation(TranslateTransform.XProperty,steps);
-        }
-        else shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(7,0,TimeSpan.FromMilliseconds(145)) {
+        shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(7,0,TimeSpan.FromMilliseconds(145)) {
             EasingFunction=new QuadraticEase { EasingMode=EasingMode.EaseOut }, FillBehavior=FillBehavior.Stop });
         body.BeginAnimation(OpacityProperty,new DoubleAnimation(.81,1,TimeSpan.FromMilliseconds(120)) { FillBehavior=FillBehavior.Stop });
     }

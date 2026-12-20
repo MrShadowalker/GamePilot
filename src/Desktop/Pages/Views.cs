@@ -17,7 +17,7 @@ partial class Shell
     };
     static StackPanel Row() => new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     static Border Gap(double h) => new() { Height = h };
-    static Border Box(UIElement child, string color = card, double radius = 12, double pad = 0) => new() { Background = Brush(color), CornerRadius = new(glitch ? Math.Min(radius,2) : radius), Padding = new(pad), Child = child };
+    static Border Box(UIElement child, string color = card, double radius = 12, double pad = 0) => new() { Background = Brush(color), CornerRadius = new(glitch ? Math.Min(radius,6) : radius), Padding = new(pad), Child = child };
     static void DockTop(DockPanel p, UIElement child) { DockPanel.SetDock(child, Dock.Top); p.Children.Add(child); }
     static void Bottom(DockPanel p, UIElement child) { DockPanel.SetDock(child, Dock.Bottom); p.Children.Add(child); }
     static DockPanel Pair(UIElement left, UIElement right) { var d = new DockPanel(); DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); d.Children.Add(left); return d; }
@@ -32,7 +32,7 @@ partial class Shell
  <Trigger Property="IsEnabled" Value="False"><Setter TargetName="tile" Property="Opacity" Value="0.55"/></Trigger></ControlTemplate.Triggers></ControlTemplate>
  """;
     static readonly ControlTemplate TileStyle = (ControlTemplate)XamlReader.Parse(TileMarkup);
-    static readonly ControlTemplate SharpStyle = (ControlTemplate)XamlReader.Parse(TileMarkup.Replace("CornerRadius=\"8\"","CornerRadius=\"2\""));
+    static readonly ControlTemplate SharpStyle = (ControlTemplate)XamlReader.Parse(TileMarkup.Replace("CornerRadius=\"8\"","CornerRadius=\"5\""));
     static Button Button(UIElement content, Action click, string color = hover, double pad = 15, double height = 38)
     {
         var b = new Button { Content = content, Template = glitch ? SharpStyle : TileStyle, Background = Brush(color), Padding = new Thickness(pad, 0, pad, 0), Cursor = Cursors.Hand, Height = height, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -97,8 +97,8 @@ partial class Shell
     Border Cover(Game g, bool hero)
     {
         string key = g.Id + (hero ? "library_hero" : "library_header");
-        var cover = new Border { CornerRadius = new(glitch ? 2 : hero ? 16 : 10) };
-        if (images.TryGetValue(key,out var pic)) cover.Background = Picture(pic!);
+        var cover = new Border { CornerRadius = new(glitch ? 6 : hero ? 16 : 10) };
+        if (images.TryGetValue(key,out var pic)) cover.Background = Picture(pic!,hero);
         else
         {
             cover.Background = Fade("#29365C", "#1C5251", 22);
@@ -111,7 +111,10 @@ partial class Shell
         return cover;
     }
 
-    static ImageBrush Picture(BitmapImage image) => new(image) { Stretch=Stretch.UniformToFill };
+    static ImageBrush Picture(ImageSource image,bool hero) => new(image)
+    {
+        Stretch=Stretch.Uniform, AlignmentX=hero ? AlignmentX.Right : AlignmentX.Center
+    };
     readonly SemaphoreSlim decoders = new(2);
     readonly List<Task> pendingArt = [];
     int artGeneration;
@@ -128,7 +131,7 @@ partial class Shell
                 images.Add(key,pic);
             }
             if (generation != artGeneration) return;
-            target.Background = Picture(pic!);
+            target.Background = Picture(pic!,hero);
             if (!hero) target.Child = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or ArgumentException or NotSupportedException) { }
@@ -161,9 +164,15 @@ partial class Shell
     FrameworkElement Tile(Game g, bool full, long seconds = 0)
     {
         var tile = new StackPanel();
-        var cover = Cover(g, false); cover.Height = full ? 123 : 114;
+        var cover = Cover(g, false);
+        cover.Height = 114;
+        cover.SizeChanged += (_,e) =>
+        {
+            if (e.WidthChanged && e.NewSize.Width > 0)
+                cover.Height = Math.Round(e.NewSize.Width * 215 / 460);
+        };
         if (cover.Background is not ImageBrush) cover.Child = Text(g.Name, 15, fg, true, 12);
-        tile.Children.Add(cover); tile.Children.Add(Gap(10));
+        tile.Children.Add(cover); tile.Children.Add(Gap(8));
         var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); var detail = full ? prefs.Catalog.Sort switch { GameSort.Size => g.Bytes > 0 ? $"{g.Bytes / 1073741824d:N1} GiB" : "大小未知", GameSort.Hours => TotalLabel(g, seconds), GameSort.Name => g.Local ? "本地添加" : "Steam", _ => Played(g) } : Played(g);
         caption.Children.Add(Text((g.Running && detail != "正在运行" ? "●  " : "") + detail, 12, g.Running ? lime : sub));
@@ -171,6 +180,7 @@ partial class Shell
         if (full) caption.Margin = new Thickness(0, 0, 42, 0);
         tile.Children.Add(caption);
         var b = Button(tile, () => Details(g), bg, 0, double.NaN); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.ToolTip = g.Name; System.Windows.Automation.AutomationProperties.SetName(b,g.Name); outer.Children.Add(b);
+        tile.Children.Insert(1,EdgeTrace(b));
         if (full) { var star = Star(g); star.HorizontalAlignment = HorizontalAlignment.Right; star.VerticalAlignment = VerticalAlignment.Bottom; outer.Children.Add(star); }
         return outer;
     }

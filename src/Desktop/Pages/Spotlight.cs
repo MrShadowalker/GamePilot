@@ -1,5 +1,4 @@
 using System.Windows.Controls.Primitives;
-using System.Windows.Media.Animation;
 namespace GamePilot;
 partial class Shell
 {
@@ -38,20 +37,20 @@ partial class Shell
         foreach (var (name,value,open) in stats)
         {
             var group = new StackPanel();
-            var label = Text(name,12,glitch ? "#5D5B66" : sub);
-            group.Children.Add(Pair(label,Mono((++i).ToString("00"),glitch ? "#B92530" : lime)));
+            var label = Text(name,12,sub);
+            group.Children.Add(Pair(label,Mono((++i).ToString("00"),lime)));
             group.Children.Add(Gap(5));
-            var number = Text(value,20,glitch ? "#14131B" : fg,true);
+            var number = Text(value,20,fg,true);
             number.FontFamily = Face(value,FigureFace);
             number.FontWeight = FontWeights.SemiBold;
             number.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
             number.ToolTip = value;
             group.Children.Add(new Viewbox { Child=number, StretchDirection=StretchDirection.DownOnly,
                 Stretch=Stretch.Uniform, HorizontalAlignment=HorizontalAlignment.Left, Height=28 });
-            var b = Button(group,open,glitch ? fg : card,17,83);
+            var b = Button(group,open,card,17,83);
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             b.ToolTip = name+" · "+value;
-            b.Margin = new Thickness(i==1 ? 0 : glitch ? 1 : 8,0,0,0);
+            b.Margin = new Thickness(i==1 ? 0 : 8,0,0,0);
             strip.Children.Add(b);
         }
         body.Children.Add(Gap(10));
@@ -60,26 +59,29 @@ partial class Shell
 
     FrameworkElement Spotlight(Game g,bool detail)
     {
-        var hero = new Grid { Height=detail ? 242 : 282, ClipToBounds=true };
+        var hero = new Grid { Height=detail ? 242 : 282, ClipToBounds=true, Background=Brush(bg) };
+        hero.SizeChanged += (_,e) =>
+        {
+            if (e.WidthChanged && e.NewSize.Width>0)
+                hero.Height = Math.Clamp(Math.Round(e.NewSize.Width * 1240 / 3840),224,detail ? 242 : 282);
+        };
         var cover = Cover(g,true);
         hero.Children.Add(cover);
         var fade = Fade(glitch ? "#FF0F0E15" : "#FE071325","#15071325");
         fade.GradientStops.Insert(1,new(Brush(glitch ? "#D60F0E15" : "#DB09192B").Color,.38));
         hero.Children.Add(new Border { CornerRadius=cover.CornerRadius,Background=fade,BorderBrush=Brush(glitch ? "#504049" : "#294768"),BorderThickness=new Thickness(1) });
-        if(glitch) Slices(hero,cover);
         var info = new StackPanel { Margin=new Thickness(29,0,72,0),VerticalAlignment=VerticalAlignment.Center };
         var source = g.Local ? "LOCAL" : detail ? "STEAM  /  "+g.Id : "STEAM";
         var tag=Row();
         var badge=Box(Mono("  "+source+"  ",glitch ? bg : lime),glitch ? fg : "#123B47",4,5);
-        if(glitch) badge.RenderTransform=new RotateTransform(-2);
         tag.Children.Add(badge);
         Append(tag,Text(g.Running ? "●  正在运行" : g.LastPlayed>0 ? "最近游玩" : "已安装",13,fg,true),13);
         info.Children.Add(tag);
         info.Children.Add(Gap(10));
         var title = Text(g.Name,g.Name.Length>28 ? 29 : detail ? 37 : 44,fg,true);
         title.ToolTip=g.Name;
-        title.FontFamily = Face(g.Name,glitch ? PosterFace : DisplayFace);
-        title.FontWeight = glitch && title.FontFamily==PosterFace ? FontWeights.Normal : FontWeights.Bold;
+        title.FontFamily = Face(g.Name,glitch ? FigureFace : DisplayFace);
+        title.FontWeight = FontWeights.Bold;
         title.Effect = new System.Windows.Media.Effects.DropShadowEffect { ShadowDepth=1, BlurRadius=6, Opacity=.85 };
         info.Children.Add(title);
         info.Children.Add(Gap(5));
@@ -94,7 +96,7 @@ partial class Shell
         Append(actions,Star(g));
         info.Children.Add(actions);
         hero.Children.Add(info);
-        var accent = new Border { HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Width=4,Height=glitch ? 112 : 59,Background=Brush(glitch ? "#F43D3F" : lime) };
+        var accent = new Border { HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Width=4,Height=59,Background=Brush(glitch ? "#F43D3F" : lime) };
         hero.Children.Add(accent);
         if(!detail && games.Count>1)
         {
@@ -115,32 +117,5 @@ partial class Shell
             hero.Children.Add(controls);
         }
         return hero;
-    }
-
-    void Slices(Grid hero, Border cover)
-    {
-        // Static print texture. Only the cropped artwork moves, never the controls.
-        var lines = new DrawingBrush(new GeometryDrawing(Brush("#21000000"),null,new RectangleGeometry(new Rect(0,0,1,1)))) {
-            ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,1,4),TileMode=TileMode.Tile,
-            ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,1,4) };
-        hero.Children.Add(new Border {Background=lines,IsHitTestVisible=false});
-        var ribbon = new Border {Background=Brush("#F43D3F"),Height=26,Width=175,
-            RenderTransform=new RotateTransform(-5),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,
-            Margin=new Thickness(0,39,0,0),Child=Mono("   //  GAMEPILOT  ///",bg,14) };
-        hero.Children.Add(ribbon);
-        if (!Motion) return;
-        foreach(int y in new[]{46,85,119,161})
-        {
-            var translate = new TranslateTransform();
-            var slice = new Border {Background=cover.Background,IsHitTestVisible=false,RenderTransform=translate,
-                Clip=new RectangleGeometry(new Rect(0,y,6000,7+y%13))};
-            slice.SetBinding(Border.BackgroundProperty,new System.Windows.Data.Binding("Background") { Source=cover });
-            hero.Children.Add(slice);
-            var fx = new DoubleAnimationUsingKeyFrames {FillBehavior=FillBehavior.Stop};
-            double d = y%2==0 ? 17 : -14;
-            foreach(var (ms,x) in new[]{(0,d),(70,-d),(115,0),(190,d*.45),(260,0)})
-                fx.KeyFrames.Add(new DiscreteDoubleKeyFrame(x,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))));
-            translate.BeginAnimation(TranslateTransform.XProperty,fx);
-        }
     }
 }

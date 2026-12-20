@@ -6,6 +6,7 @@
  </PropertyGroup>
  <ItemGroup>
  <ProjectReference Include="../Core/Core.csproj"/>
+ <EmbeddedResource Include="Brand/mark.svg" LogicalName="GamePilot.mark.svg" />
 
  </ItemGroup>
 </Project>

@@ -13,8 +13,10 @@ partial class Shell
             var button = Button(row, () => Navigate(name), active ? "#293229" : side, 16, 44);
             if (active && !glitch) button.Background = Fade("#15414F","#11243D");
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            button.Margin = new Thickness(0, 0, 0, 5);
-            nav.Children.Add(button);
+            var slot = new StackPanel { Margin = new Thickness(0,0,0,3) };
+            slot.Children.Add(button);
+            slot.Children.Add(EdgeTrace(button,active));
+            nav.Children.Add(slot);
         }
         Link("首页", "\uE80F");
         Link("游戏库", "\uE7FC", page == "游戏详情");
