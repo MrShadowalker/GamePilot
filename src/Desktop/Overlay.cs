@@ -46,7 +46,7 @@ partial class Shell
         if (preview || closing) return;
         if (!prefs.Detect) games = games.Select(g => g with { Running = false }).ToList();
         Track(games);
-        sessions.Sync(games, plugins.Where(On), prefs);
+        sessions.Sync(games, plugins.Where(On), prefs, DrivingFeed);
         lastPid = -1; lastStrip = "";
         if (games.Any(g => g.Running)) paint.Start(); else { paint.Stop(); overlay?.Hide(); }
     }

@@ -75,7 +75,7 @@ partial class Shell : Window
         MinWidth = 960; MinHeight = 640; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         try { prefs = Preferences.Load(settings); } catch { warning = "配置无法读取，已临时使用默认值"; settings = Path.Combine(local, "recovered.json"); }
-        InitData();
+        InitData(); StartDriving();
         var shell = new DockPanel { Background = Brush(bg) }; Content = shell;
         var rail = new DockPanel { Margin = new Thickness(16, 27, 16, 22) };
         var left = Box(rail, side, 0); left.Width = 202; DockPanel.SetDock(left, Dock.Left); shell.Children.Add(left);
@@ -118,18 +118,20 @@ partial class Shell : Window
         timer.Tick += async (_, _) =>
         {
             if (!IsVisible || WindowState == WindowState.Minimized || busy) return;
+            await UpdateSteam();
             var manual = prefs.Manual.ToList();
             List<Game> fresh;
             try { fresh = await Task.Run(() => Library.Scan(Library.Steam, manual)); } catch { return; }
+            if (page == "驾驶中心") await SyncDrives();
             if (!fresh.Select(x => x with { Running = false }).OrderBy(x => x.Id).SequenceEqual(games.Select(x => x with { Running = false }).OrderBy(x => x.Id)) || LastReport() != reportStamp) await Refresh();
         };
     }
-    void Cleanup() { closing = true; StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
+    void Cleanup() { closing = true; heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
     void Quit() { closing = true; Close(); }
     public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
     void Save() { if (preview) return; try { prefs.Save(settings); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    void Go(string name) { page = name; screen.ScrollToTop(); Render(); }
+    void Go(string name) { page = name; screen.ScrollToTop(); Render(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
     bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && (catalog.Contains(p) || p.Info.Id == "Rally" || p.Info.Id is "Storage" or "Session" || prefs.Trusted.Contains(p.Info.Id));
     DateTime reportStamp;
     DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
@@ -140,8 +142,10 @@ partial class Shell : Window
         try
         {
             var manual = prefs.Manual.ToList();
+            await UpdateSteam();
             games = await Task.Run(() => Library.Scan(Library.Steam, manual));
             if (!preview && !closing) { Apply(prefs.Detect ? await Task.Run(() => Detect.Running(games)) : []); }
+            if (!preview && page == "驾驶中心") await SyncDrives();
             results.Clear();
             var report = Path.Combine(prefs.ReportFolder, "runs.json"); reportStamp = LastReport();
             await Task.WhenAll(plugins.Where(p => On(p) && p.Info.Scope != "session").Select(async p =>
@@ -151,13 +155,13 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.4.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.5.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     public async Task Preview(string folder)
     {
-        Directory.CreateDirectory(folder); prefs = new Preferences(); await Refresh();
+        Directory.CreateDirectory(folder); prefs = new Preferences(); await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "数据中心", "插件市场", "HUD 管理", "插件中心", "设置" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "驾驶中心", "数据中心", "插件市场", "HUD 管理", "插件中心", "设置" })
         {
             Go(item);
             var root = (FrameworkElement)Content;

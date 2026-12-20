@@ -31,16 +31,16 @@ partial class Shell
         Append(row, ActionBtn("返回游戏库", () => Go("游戏库")));
         info.Children.Add(row);
         hero.Child = new Border { Child = info, Padding = new(26), CornerRadius = new(16), Background = Fade("#FA101418", "#38101418") }; body.Children.Add(hero);
-        var plays = history.Rows.Where(x => x.Id == g.Id).ToList(); body.Children.Add(Gap(14)); Line("累计游玩    " + PlayHistory.Duration(plays.Sum(x => x.Seconds)), "本地记录    /    " + plays.Select(x => x.Session).Distinct().Count() + " 次    ·    今日 " + PlayHistory.Duration(plays.Where(x => x.Day == Today).Sum(x => x.Seconds)), ActionBtn("数据中心", () => Go("数据中心")));
+        var plays = history.Rows.Where(x => x.Id == g.Id).ToList(); body.Children.Add(Gap(14)); Line("累计游玩    " + TotalLabel(g, plays.Sum(x => x.Seconds)), "本地记录    /    " + plays.Select(x => x.Session).Distinct().Count() + " 次    ·    今日 " + PlayHistory.Duration(plays.Where(x => x.Day == Today).Sum(x => x.Seconds)), ActionBtn("数据中心", () => Go("数据中心")));
         Section("游戏专属设置", "HUD 管理", () => Go("HUD 管理"));
         Line("GamePilot HUD", Detect.Rally(g) ? "默认隐藏，保留 Rally Pilot 独立导航。" : !prefs.Hud.Enabled || !prefs.Detect ? "全局 HUD 或自动识别已关闭。" : "仅在游戏窗口位于前台时显示。", Choice(["默认", "显示", "隐藏"], profile.Hud == null ? 0 : profile.Hud == true ? 1 : 2, i => profile.Hud = i == 0 ? null : i == 1));
-        var plan = CapabilityPlan.Resolve(g.Id, plugins.Where(On), profile);
+        var plan = CapabilityPlan.Resolve(g.Id, plugins.Where(On), profile, DrivingFeed);
         foreach (var p in plugins.Where(p => p.Info.Scope == "session" && (p.Info.GameIds == null || p.Info.GameIds.Contains(g.Id))))
         {
             var id = p.Info.Id; var off = profile.Off.Contains(id);
             Line(p.Info.Name, !On(p) ? "已全局停用" : !prefs.Detect ? "自动识别已关闭" : off ? "本游戏已停用" : StateText(p.Info, plan, sessions.State(g.Id, id)), !On(p) ? ActionBtn("插件中心", () => Go("插件中心")) : Choice(["自动", "停用"], off ? 1 : 0, i => { if (i == 1) profile.Off.Add(id); else profile.Off.Remove(id); }));
         }
-        if (g.Id == "690790") Line("离线驾驶分析", csvNote, ActionBtn(readingCsv ? "分析中" : "读取 CSV", InspectCsv));
+        Line("驾驶中心", "选择玩家，分析已完成的驾驶记录或导入其他游戏的标准数据。", ActionBtn("驾驶分析", () => { driveGame = g.Id; driverFilter = null; Go("驾驶中心"); }));
         if (g.Id == "690790" && results.TryGetValue("Rally", out var data))
         {
             Section("Rally Pilot   /   只读训练报告", "插件中心", () => Go("插件中心"));

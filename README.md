@@ -4,13 +4,13 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.4.0 · 插件能力与数据分发
+## v0.5.0 · 驾驶中心与平台时长
 
 [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
 
 游戏详情页展示会话插件的依赖状态，插件中心列出能力声明。游玩计时和休息提醒使用同一个游戏会话时钟。关闭其中一个不会重置另一个的时钟。API 1 插件保持原有通信方式。
 
-在 DiRT Rally 2.0 详情中选择「读取 CSV」可本地分析已保存的 Rally Pilot 样本。显示帧数、最高速度和刹车输入超过 5% 的有效样本占比。比例按样本计数，不代表制动时长或驾驶评分。未采集的指标显示未知。该操作不启动采集，不写回档案。
+进入[驾驶中心](docs/driving.md)管理跨游戏玩家、训练目标和已结束的驾驶记录。独立 Rally Pilot 通过本地文件只读接入。驾驶数据可按标准 CSV 导入，个人归属修正仅写入本机档案。
 
 ## 快速开始
 
@@ -23,13 +23,15 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 ## 游戏库排序和筛选
 
-选择最近游玩、累计时长、名称或占用空间，再点同一项可反向排序。缺少时间或容量信息的游戏排在最后。累计时长只统计 GamePilot 本机记录。可组合来源、收藏、运行状态和多个搜索词。筛选和排序自动保存，搜索词只在当次运行保留。清空筛选会保留排序。
+选择最近游玩、累计时长、名称或占用空间，再点同一项可反向排序。缺少时间或容量信息的游戏排在最后。累计时长优先读取当前 Steam 账号本地缓存的 Playtime。没有平台数据时回退到 GamePilot 本机计时，并标注来源。缺少两种记录时显示暂无记录。可组合来源、收藏、运行状态和多个搜索词。筛选和排序自动保存，搜索词只在当次运行保留。清空筛选会保留排序。
 
 ## 数据中心
 
-按最近 7 天、30 天或全部历史查看时长、会话、活跃天数和游戏排行。全部历史视图中的图表展示最近 30 天。每款游戏详情展示今日和累计时长。
+Steam 累计页展示当前登录账号在本机已安装游戏中可读取的时长排行。数据来自客户端缓存，可能滞后。不会合并其他账号，不会补造历史日期，不需要 API 密钥。其他平台目前仅支持本机计时。
 
-- GamePilot 每约 2 秒读取 Steam 运行标志及手动添加程序的路径。统计从本版首次识别开始，含后台和暂停时间，不导入 Steam 历史。并发游戏分别计时。会话次数是观察到的连续运行次数。
+本机统计页按最近 7 天、30 天或全部历史查看时长、会话、活跃天数和游戏排行。全部历史视图中的图表展示最近 30 天。每款游戏详情展示今日和累计时长。
+
+- GamePilot 每约 2 秒读取 Steam 运行标志及手动添加程序的路径。统计从本版首次识别开始，含后台和暂停时间，不叠加 Steam 历史。并发游戏分别计时。会话次数是观察到的连续运行次数。
 - 时长按本地日期跨日拆分。超过 15 秒的采样空档会切断会话，避免把睡眠时间计算在内。约每 30 秒、观察到游戏退出和正常关闭时保存。异常中断可能损失尚未保存的时长。
 - 设置和记录保存在 %LOCALAPPDATA%\GamePilot 下的 settings.json 与 playtime.json。关闭自动识别会同时停止计时、会话插件和 HUD。仅停用计时插件会隐藏对应实时组件，仍保留独立历史统计。
 - 游戏库读取本地清单和封面缓存。容量来自清单，不扫描游戏目录计算总量。游戏记录不会自动发送到网络。
@@ -38,7 +40,7 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 | 插件 | 来源 | 用途 |
 | --- | --- | --- |
-| Rally | 内置 | 只读查看 Rally Pilot 训练报告，可在设置中指定含 runs.json 的目录 |
+| Rally | 内置 | 训练报告、跑次索引、低频实时快照，可在设置中指定 reports/training 目录 |
 | Storage | 内置 | Steam 游戏占用排行 |
 | Session | 内置 | 本次插件运行时长和本地时间 |
 | Break | 离线市场 | 循环显示 45 分钟游玩和 5 分钟休息倒计时 |
@@ -53,10 +55,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。原 Rally Pilot 独立运行，不�
 ```powershell
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.4.0"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.5.0"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.4.0，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.5.0，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 
@@ -67,7 +69,7 @@ src/
   Core/           游戏识别、插件管理和组件布局
     Activity/     时长记录与存储
     Runtime/      依赖规划、会话进程、数据分发
-    Adapters/     离线 CSV 适配与回放
+    Adapters/     只读桥接、标准 CSV、平台时长
     Analytics/    公共序列统计
     Domains/      驾驶等领域规则
   Plugins/        各插件的独立项目

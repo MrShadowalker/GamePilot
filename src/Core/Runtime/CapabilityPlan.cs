@@ -20,15 +20,16 @@ public sealed class CapabilityPlan
     }
     static bool ValidKey(string? s) => s is { Length: > 0 and <= 80 } && Regex.IsMatch(s, @"\A[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*\z");
 
-    public static CapabilityPlan Resolve(string game, IEnumerable<Plugin> enabled, Profile profile)
+    public static CapabilityPlan Resolve(string game, IEnumerable<Plugin> enabled, Profile profile, Manifest? feed = null)
     {
         var plan = new CapabilityPlan();
+        if (feed != null && Valid(feed) && feed.GameIds?.Contains(game) == true) plan.Available.UnionWith(feed.Provides ?? []);
         var candidates = enabled.Where(p => p.Info.Scope == "session" &&
             (p.Info.GameIds == null || p.Info.GameIds.Contains(game)) && !profile.Off.Contains(p.Info.Id)).ToList();
         foreach (var group in candidates.GroupBy(p => p.Info.Id).Where(x => x.Count() > 1)) plan.Blocked[group.Key] = "插件标识重复";
         foreach (var p in candidates.Where(p => !Valid(p.Info))) plan.Blocked[p.Info.Id] = "清单无效";
         candidates.RemoveAll(p => plan.Blocked.ContainsKey(p.Info.Id));
-        foreach (var group in candidates.SelectMany(p => (p.Info.Provides ?? []).Select(topic => (topic, p))).GroupBy(x => x.topic).Where(group => group.Count() > 1))
+        foreach (var group in candidates.SelectMany(p => (p.Info.Provides ?? []).Select(topic => (topic, p))).GroupBy(x => x.topic).Where(group => group.Count() > 1 || plan.Available.Contains(group.Key)))
             foreach (var item in group) plan.Blocked[item.p.Info.Id] = "来源冲突 · " + group.Key;
         candidates.RemoveAll(p => plan.Blocked.ContainsKey(p.Info.Id));
         while (candidates.Count > 0)

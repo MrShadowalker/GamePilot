@@ -15,7 +15,7 @@ partial class Shell
         {
             values["游戏"] = g.Name.Length > 22 ? g.Name[..21] + "…" : g.Name;
             var rows = history.Rows.Where(x => x.Id == g.Id).ToList();
-            values["今日"] = PlayHistory.Duration(rows.Where(x => x.Day == Today).Sum(x => x.Seconds)); values["累计"] = PlayHistory.Duration(rows.Sum(x => x.Seconds));
+            values["今日"] = PlayHistory.Duration(rows.Where(x => x.Day == Today).Sum(x => x.Seconds)); values["累计"] = TotalLabel(g, rows.Sum(x => x.Seconds));
             foreach (var p in plugins.Where(p => p.Info.Scope == "session"))
             {
                 var data = sessions.Data(g.Id, p.Info.Id); if (data == null) continue;

@@ -96,4 +96,8 @@ return SnapshotWorker.Run(batch =>
 
 driving.telemetry 对应 DrivingSample。SpeedMps 是非负米每秒，Throttle 和 Brake 范围为 0 至 1，Steering 为 -1 至 1，StagePositionM 是相对起点的有符号米数。所有字段可为空。缺失信息不能用于推断玩家没有操作。
 
-离线适配器按列名读取数字 CSV，t 为赛段秒数，要求至少存在 kmh 或 brake 列，另支持 gas、steer、d。t 可重复但不能倒退。空字段表示未知。界面限制单文件 64 MiB，处理结果仅在当前窗口保留。可以在测试命令末尾追加一个或多个本地 CSV 文件路径，复用同一套回放代码。请勿把实跑数据提交到公开仓库。
+离线适配器按列名读取数字 CSV，t 为赛段秒数，要求至少存在 kmh 或 brake 列，另支持 gas、steer、d。t 可重复但不能倒退。空字段表示未知。界面限制单文件 64 MiB，v0.5 起驾驶中心将分析摘要保存在 GamePilot 本机档案。可以在测试命令末尾追加一个或多个本地 CSV 文件路径，复用同一套回放代码。请勿把实跑数据提交到公开仓库。
+
+## v0.5 实时输入
+
+在 DR2 运行并启用 Rally 插件时，宿主为该游戏保留 driving.telemetry 能力。通过 Requires 或 Optional 订阅。来源为 $rally，仅提供最近有效样本，不保证每个原始帧都被传递。等待心跳、无样本或心跳过期时撤销输入，插件需处理缺失。请勿重复监听游戏端口。详细口径见[驾驶中心](driving.md)。

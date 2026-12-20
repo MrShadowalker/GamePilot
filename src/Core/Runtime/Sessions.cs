@@ -126,6 +126,12 @@ public sealed class Sessions : IDisposable
     readonly Dictionary<(string game, string plugin), Job> jobs = [];
     readonly Dictionary<string, SessionBus> buses = [];
     readonly Dictionary<(string, string), string> blocked = [];
+    readonly Dictionary<string, (Manifest Source, Guid Lease)> feeds = [];
+    public Guid? Subscription(string game) => feeds.TryGetValue(game, out var f) ? f.Lease : null;
+    public void Deliver(string game, Guid lease, params Signal[] data)
+    {
+        if (feeds.TryGetValue(game, out var f) && lease == f.Lease) buses[game].Publish(f.Source, lease, data);
+    }
     public int Count => jobs.Count;
     public Result? Data(string game, string plugin) => jobs.GetValueOrDefault((game, plugin))?.Latest;
     public string State(string game, string plugin)
@@ -136,20 +142,27 @@ public sealed class Sessions : IDisposable
         if (job.Waiting) return "等待数据";
         return job.Latest == null ? "连接中" : "运行中";
     }
-    public void Sync(IEnumerable<Game> games, IEnumerable<Plugin> enabled, Preferences prefs)
+    public void Sync(IEnumerable<Game> games, IEnumerable<Plugin> enabled, Preferences prefs, Manifest? feed = null)
     {
         var active = games.Where(g => prefs.Detect && g.Running).ToList();
         var plugins = enabled.Where(p => !prefs.Disabled.Contains(p.Info.Id)).ToList();
         var wanted = new Dictionary<(string game, string plugin), (Game game, Plugin plugin)>();
+        var subscribed = new HashSet<string>();
         blocked.Clear();
         foreach (var g in active)
         {
             if (!buses.ContainsKey(g.Id)) buses.Add(g.Id, new(g.Id));
-            var plan = CapabilityPlan.Resolve(g.Id, plugins, prefs.For(g.Id));
+            var plan = CapabilityPlan.Resolve(g.Id, plugins, prefs.For(g.Id), feed);
+            if (feed?.GameIds?.Contains(g.Id) == true && CapabilityPlan.Valid(feed) && plan.Ordered.Any(p => (p.Info.Requires ?? []).Concat(p.Info.Optional ?? []).Intersect(feed.Provides ?? []).Any()))
+            {
+                subscribed.Add(g.Id);
+                if (!feeds.ContainsKey(g.Id)) feeds.Add(g.Id, (feed, buses[g.Id].Attach(feed.Id)));
+            }
             foreach (var (id, reason) in plan.Blocked) blocked[(g.Id, id)] = reason;
             foreach (var p in plan.Ordered) wanted[(g.Id, p.Info.Id)] = (g, p);
         }
         foreach (var key in jobs.Keys.Except(wanted.Keys).ToArray()) { jobs[key].Dispose(); jobs.Remove(key); }
+        foreach (var id in feeds.Keys.Except(subscribed).ToArray()) { var old = feeds[id]; buses[id].Detach(old.Source.Id, old.Lease); feeds.Remove(id); }
         foreach (var id in buses.Keys.Except(active.Select(g => g.Id)).ToArray()) buses.Remove(id);
         foreach (var (key, pair) in wanted)
             if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game]));
@@ -158,7 +171,7 @@ public sealed class Sessions : IDisposable
     {
         var pending = jobs.Values.Select(x => x.Completion).ToArray();
         foreach (var j in jobs.Values) j.Dispose();
-        jobs.Clear(); buses.Clear(); blocked.Clear();
+        jobs.Clear(); feeds.Clear(); buses.Clear(); blocked.Clear();
         Task.WaitAll(pending, 900);
     }
 }

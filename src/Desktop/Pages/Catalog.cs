@@ -13,6 +13,7 @@ partial class Shell
     {
         var q = prefs.Catalog;
         var totals = history.Rows.GroupBy(r => r.Id).ToDictionary(x => x.Key, x => x.Sum(r => r.Seconds));
+        foreach (var game in games.Where(FromSteam)) totals[game.Id] = steamTotals[game.Id];
         var list = new UniformGrid { Columns = 4, Margin = new Thickness(-6, 20, -6, 0) };
         var bar = Row();
         var count = Text("", 13, sub);

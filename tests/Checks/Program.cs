@@ -93,6 +93,7 @@ try
         Poll(); Check(live.Count == 0, "observed exit stops session");
     }
     await ArchitectureChecks.Run(output, Check);
+    await DrivingChecks.Run(dir, output, Check);
     CatalogChecks.Run(dir, Check);
     await ActivityChecks.Run(dir, output, Check);
     Console.WriteLine($"{tests} checks passed");

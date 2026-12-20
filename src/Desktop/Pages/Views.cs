@@ -52,7 +52,7 @@ partial class Shell
     void Render()
     {
         body.Children.Clear(); nav.Children.Clear();
-        foreach (var (name, icon) in new[] { ("首页", "\uE80F"), ("游戏库", "\uE7FC"), ("数据中心", "\uE9D9"), ("插件市场", "\uE719"), ("插件中心", "\uE74C"), ("HUD 管理", "\uE7F4"), ("设置", "\uE713") })
+        foreach (var (name, icon) in new[] { ("首页", "\uE80F"), ("游戏库", "\uE7FC"), ("驾驶中心", "\uE7AD"), ("数据中心", "\uE9D9"), ("插件市场", "\uE719"), ("插件中心", "\uE74C"), ("HUD 管理", "\uE7F4"), ("设置", "\uE713") })
         {
             var active = page == name || page == "游戏详情" && name == "游戏库"; var r = Row(); var col = active ? lime : "#B1B8C4";
             r.Children.Add(Glyph(icon, col, 18)); r.Children.Add(Text(name, 15, col, active, 15));
@@ -64,7 +64,7 @@ partial class Shell
         Append(tools, ActionBtn("添加游戏", AddGame, false, "\uE710"));
         var head = Pair(Text(page, 26, fg, true), tools); body.Children.Add(head); body.Children.Add(Gap(24));
         if (warning != "") { body.Children.Add(Text(warning, 13, "#FFC974")); body.Children.Add(Gap(12)); }
-        switch (page) { case "首页": Home(); break; case "游戏库": Catalog(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
+        switch (page) { case "首页": Home(); break; case "游戏库": Catalog(); break; case "驾驶中心": DrivingPage(); break; case "数据中心": Dashboard(); break; case "插件市场": Market(); break; case "插件中心": Extensions(); break; case "游戏详情": GamePage(); break; case "HUD 管理": HudPage(); break; default: Settings(); break; }
     }
     void Section(string title, string more, Action go)
     {
@@ -134,7 +134,7 @@ partial class Shell
         if (Art(g, "library_header") == null && Art(g, "library_600x900") == null) cover.Child = Text(g.Name, 15, fg, true, 12);
         tile.Children.Add(cover); tile.Children.Add(Gap(10));
         var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); var detail = full ? prefs.Catalog.Sort switch { GameSort.Size => g.Bytes > 0 ? $"{g.Bytes / 1073741824d:N1} GiB" : "大小未知", GameSort.Hours => PlayHistory.Duration(seconds), GameSort.Name => g.Local ? "本地添加" : "Steam", _ => Played(g) } : Played(g);
+        caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); var detail = full ? prefs.Catalog.Sort switch { GameSort.Size => g.Bytes > 0 ? $"{g.Bytes / 1073741824d:N1} GiB" : "大小未知", GameSort.Hours => TotalLabel(g, seconds), GameSort.Name => g.Local ? "本地添加" : "Steam", _ => Played(g) } : Played(g);
         caption.Children.Add(Text((g.Running && detail != "正在运行" ? "●  " : "") + detail, 12, g.Running ? lime : sub));
         var outer = new Grid { Margin = new Thickness(6, 0, 6, full ? 22 : 0) };
         if (full) caption.Margin = new Thickness(0, 0, 42, 0);

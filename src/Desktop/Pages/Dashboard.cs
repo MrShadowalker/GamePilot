@@ -4,6 +4,7 @@ partial class Shell
 {
     PlayHistory history = new();
     int period;
+    bool? showSteam;
     static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     void InitData()
     {
@@ -17,6 +18,13 @@ partial class Shell
     }
     void Dashboard()
     {
+        var steamGames = games.Where(FromSteam).ToList();
+        if (steamGames.Count > 0)
+        {
+            bool steam = showSteam ?? history.Rows.Count == 0;
+            body.Children.Add(Pair(Text("数据来源", 14, sub), Choice(["Steam 累计", "本机统计"], steam ? 0 : 1, i => showSteam = i == 0))); body.Children.Add(Gap(14));
+            if (steam) { SteamRanking(steamGames); return; }
+        }
         var days = new[] { 7, 30, 0 }[period];
         var rows = history.Rows.Where(x => days == 0 || x.Day > Today.AddDays(-days)).ToList();
         var total = rows.Sum(x => x.Seconds);

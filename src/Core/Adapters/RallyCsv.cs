@@ -2,16 +2,16 @@ using System.Globalization;
 using GamePilot.Sdk;
 namespace GamePilot.Core.Adapters;
 
-// Reads the numeric, unquoted samples.csv exported by the standalone recorder.
+// Both input schemas use the same numeric validation and SI output.
 public static class RallyCsv
 {
-    public static IEnumerable<(long Ms, DrivingSample Sample)> Read(TextReader reader)
+    public static IEnumerable<(long Ms, DrivingSample Sample)> Read(TextReader reader, bool standard = false)
     {
         var header = (reader.ReadLine() ?? "").Split(',');
         int Index(string key) => Array.IndexOf(header, key);
-        int time = Index("t"), speed = Index("kmh"), gas = Index("gas"), brake = Index("brake"), steer = Index("steer"), distance = Index("d");
+        int time = Index(standard ? "time_ms" : "t"), speed = Index(standard ? "speed_mps" : "kmh"), gas = Index(standard ? "throttle" : "gas"), brake = Index("brake"), steer = Index(standard ? "steering" : "steer"), distance = Index(standard ? "position_m" : "d");
         if (time < 0 || speed < 0 && brake < 0 || header.Distinct().Count() != header.Length)
-            throw new InvalidDataException("需要 t 和 kmh 或 brake 列，且列名不能重复。");
+            throw new InvalidDataException(standard ? "需要 time_ms 和 speed_mps 或 brake 列。" : "需要 t 和 kmh 或 brake 列，且列名不能重复。");
         long previous = -1;
         int row = 1;
         while (reader.ReadLine() is string line)
@@ -29,8 +29,8 @@ public static class RallyCsv
             }
             var seconds = Number(time);
             if (seconds is null or < 0 or > 9000000000000000) throw new InvalidDataException($"第 {row} 行时间无效");
-            var ms = (long)Math.Round(seconds.Value * 1000);
-            var sample = new DrivingSample(Number(speed) / 3.6, Number(gas), Number(brake), Number(steer), Number(distance));
+            var ms = (long)Math.Round(seconds.Value * (standard ? 1 : 1000));
+            var sample = new DrivingSample(Number(speed) / (standard ? 1 : 3.6), Number(gas), Number(brake), Number(steer), Number(distance));
             if (!sample.Valid || ms < previous) throw new InvalidDataException($"第 {row} 行数据越界或时间倒退");
             previous = ms;
             yield return (ms, sample);

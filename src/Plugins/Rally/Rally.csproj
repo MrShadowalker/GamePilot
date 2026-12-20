@@ -5,7 +5,7 @@
 
  </PropertyGroup>
  <ItemGroup>
- <ProjectReference Include="../../Sdk/Sdk.csproj"/>
+ <ProjectReference Include="../../Core/Core.csproj"/>
  <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
  </ItemGroup>
 </Project>

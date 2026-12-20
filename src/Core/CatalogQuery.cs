@@ -38,7 +38,7 @@ public sealed class CatalogQuery
             ordered = Ascending ? filtered.OrderBy(g => g.Name, names) : filtered.OrderByDescending(g => g.Name, names);
         else
         {
-            var known = filtered.OrderBy(g => Sort != GameSort.Hours && Value(g) <= 0);
+            var known = filtered.OrderBy(g => Sort == GameSort.Hours ? !seconds.ContainsKey(g.Id) : Value(g) <= 0);
             ordered = (Ascending ? known.ThenBy(Value) : known.ThenByDescending(Value)).ThenBy(g => g.Name, names);
         }
         return ordered.ThenBy(g => g.Id, StringComparer.Ordinal);

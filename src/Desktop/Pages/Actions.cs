@@ -117,12 +117,12 @@ partial class Shell
             if (picker.ShowDialog(this) == true)
             {
                 if (!File.Exists(Path.Combine(picker.FolderName, "runs.json"))) { notice.Text = "此目录缺少 runs.json"; return; }
-                prefs.ReportFolder = picker.FolderName; Save(); _ = Refresh();
+                prefs.ReportFolder = picker.FolderName; pulse = new("等待心跳"); Save(); _ = Refresh();
             }
         }));
         Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
         Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.4.0     ·     Windows x64     ·     本地运行", 13, sub));
+        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.5.0     ·     Windows x64     ·     本地运行", 13, sub));
         body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
     }
 }
