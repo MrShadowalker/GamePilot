@@ -27,6 +27,8 @@ Windows x64 使用系统 SQLite 和 Microsoft.Data.Sqlite。首次构建需从 N
 
 ## 发布者操作
 
+日常提交和仓库同步保持原版本。准备发布前，根据[发布节奏](decisions/008-release-cadence.md)核对自上一标签以来的交付范围、验证结果和回退方案。只有决定发布后，才在独立的发布提交中统一调整版本文件。
+
 1. 发布时将 tools/release/version.txt 改为与 Directory.Build.props 一致的三段版本号，在 master 上触发 Windows 构建和检查。工作流只发布 ZIP，不接触签名密钥。签名前从 Release 下载实际的 ZIP，核对其内容及版本。也可按下面的结构手动发布。使用独立可写目录安装，保持 GamePilot.exe 和随附目录结构。构建成功后将 GamePilot-X.Y.Z 整个目录压成 GamePilot-X.Y.Z-win-x64.zip，保留顶层文件夹。核对其中没有个人数据。先将 ZIP 上传到 GitHub Releases 对应的 vX.Y.Z 标签。
 2. 在持有 Windows 当前用户 CNG 签名密钥的发布机运行 PowerShell 7 脚本 tools/release/Publish-Feed.ps1，传入 -Version、-Notes、-Channel stable 或 preview，以及 -Package 指向已上传的同一份文件。同步 updates 中的清单。首次 0.7.0 仅提供版本基线，没有旧客户端在线升级包。测试通道也使用三段数字版本，只接受更高版本。
 3. 初始化使用 -Initialize 创建本机签名身份及内置公钥，仅用于建立基线。私钥不进仓库。分叉项目必须更换信任根和分发地址；换钥前需规划旧客户端过渡。密钥失效且无法签名时需手动重新安装可信版本。
