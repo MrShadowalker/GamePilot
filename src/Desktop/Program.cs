@@ -24,11 +24,12 @@ static class Program
         using var gate = new Mutex(true, preview ? null : @"Local\GamePilot.Desktop.v01", out bool first);
         if (!first)
         {
-            try { using var existing = EventWaitHandle.OpenExisting(@"Local\GamePilot.Show.v01"); existing.Set(); } catch { }
+            try { using var existing = EventWaitHandle.OpenExisting(args.Contains("--driving") ? @"Local\GamePilot.Driving.v01" : @"Local\GamePilot.Show.v01"); existing.Set(); } catch { }
             return 0;
         }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Show.v01");
+        using var driving = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Driving.v01");
         var ui = new Shell(preview);
         if (preview)
         {
@@ -41,7 +42,8 @@ static class Program
         else
         {
             ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => app.Dispatcher.BeginInvoke(ui.Reveal), null, -1, false);
-            ui.Show();
+            ThreadPool.RegisterWaitForSingleObject(driving, (_, _) => app.Dispatcher.BeginInvoke(ui.OpenDriving), null, -1, false);
+            ui.Start(args);
         }
         return app.Run();
     }
@@ -128,6 +130,14 @@ partial class Shell : Window
     }
     void Cleanup() { closing = true; heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
     void Quit() { closing = true; Close(); }
+    public void Start(string[] args)
+    {
+        if (args.Contains("--stats")) page = "数据中心";
+        if (args.Contains("--driving")) page = "驾驶中心";
+        if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }
+        Show();
+    }
+    public void OpenDriving() { Go("驾驶中心"); if (!IsVisible || WindowState == WindowState.Minimized) Reveal(); }
     public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
     void Save() { if (preview) return; try { prefs.Save(settings); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }

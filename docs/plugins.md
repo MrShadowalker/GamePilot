@@ -100,4 +100,4 @@ driving.telemetry 对应 DrivingSample。SpeedMps 是非负米每秒，Throttle 
 
 ## v0.5 实时输入
 
-在 DR2 运行并启用 Rally 插件时，宿主为该游戏保留 driving.telemetry 能力。通过 Requires 或 Optional 订阅。来源为 $rally，仅提供最近有效样本，不保证每个原始帧都被传递。等待心跳、无样本或心跳过期时撤销输入，插件需处理缺失。请勿重复监听游戏端口。详细口径见[驾驶中心](driving.md)。
+在 DR2 运行并启用 Rally 插件时，宿主为该游戏保留 driving.telemetry 能力。通过 Requires 或 Optional 订阅。来源为 $rally，仅提供最近有效样本，不保证每个原始帧都被传递。等待心跳、无样本或心跳过期时撤销输入，插件需处理缺失。请勿重复监听游戏端口。[采集托管](rally-managed.md)由宿主管理，订阅本身不会启动脚本。详细口径见[驾驶中心](driving.md)。

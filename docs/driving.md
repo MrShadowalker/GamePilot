@@ -38,4 +38,4 @@ time_ms 必填，speed_mps 和 brake 至少有一列。留空表示未知。每�
 
 驾驶中心可见或有获准的会话插件订阅时，按约 2 秒间隔检查 status.json 与样本尾部。心跳过期、末帧过期、半行或跑次不匹配时不采用无效帧。GamePilot 不绑定采集端口，不写入独立工具目录，不发送游戏输入。低频快照适合状态展示，完整驾驶分析使用结束后的文件。
 
-src/Plugins/Rally/bridge/records.mjs 是独立 Node 工具可选的无写入模块，将玩家标注、报告上下文及索引组合提取为纯读取接口。桌面端发布包无需 Node，安装 GamePilot 不会替换独立工具。
+src/Plugins/Rally/bridge/records.mjs 是独立 Node 工具可选的无写入模块，将玩家标注、报告上下文及索引组合提取为纯读取接口。只读模式无需 Node。可选的[托管模式](rally-managed.md)依赖本机 Node 和支持管道退出的采集器。

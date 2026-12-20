@@ -17,7 +17,7 @@ partial class Shell
         if (RallyEnabled) Append(actions, ActionBtn(bridgeBusy ? "同步中" : "同步跑次", async () => await SyncDrives()));
         Append(actions, ActionBtn("导入 CSV", ImportDrive, true));
         var status = new StackPanel(); status.Children.Add(pulseText); status.Children.Add(Gap(5));
-        var detail = Text(syncNote, 12, sub); detail.ToolTip = syncNote; status.Children.Add(detail);
+        var detail = Text(syncNote + (RallyEnabled ? recorder.Label : ""), 12, sub); detail.ToolTip = detail.Text; status.Children.Add(detail);
         body.Children.Add(Box(Pair(status, actions), card, 12, 14)); body.Children.Add(Gap(14));
         var filters = new WrapPanel();
         void Filter(string label, string? id)

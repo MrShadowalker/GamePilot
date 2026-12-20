@@ -46,7 +46,7 @@ Steam 累计页展示当前登录账号在本机已安装游戏中可读取的�
 | Break | 离线市场 | 循环显示 45 分钟游玩和 5 分钟休息倒计时 |
 | Calendar | 离线市场 | 本地日期与星期 |
 
-DiRT Rally 2.0 默认关闭 GamePilot HUD。原 Rally Pilot 独立运行，不需要迁移原工具或修改外设。插件进程拥有当前用户权限，请仅使用可信来源。
+DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally Pilot](docs/rally-managed.md)，在游戏启停时控制采集，保留原有导航、HUD 和外设设置。插件进程拥有当前用户权限，请仅使用可信来源。
 
 ## 从源码构建
 

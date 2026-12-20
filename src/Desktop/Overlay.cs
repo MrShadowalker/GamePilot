@@ -34,7 +34,7 @@ partial class Shell
         paint.Tick += (_, _) => { try { DrawLive(); } catch { overlay?.Hide(); } };
         watch.Start();
     }
-    void StopLive() { Track([]); watch.Stop(); paint.Stop(); overlay?.Close(); sessions.Dispose(); }
+    void StopLive() { recorder.Dispose(); Track([]); watch.Stop(); paint.Stop(); overlay?.Close(); sessions.Dispose(); }
     bool Apply(HashSet<string> live)
     {
         if (closing) return false;
@@ -45,6 +45,7 @@ partial class Shell
     {
         if (preview || closing) return;
         if (!prefs.Detect) games = games.Select(g => g with { Running = false }).ToList();
+        recorder.Sync(RallyEnabled && games.Any(g => g.Running && Detect.Rally(g) && !prefs.For(g.Id).Off.Contains("Rally")));
         Track(games);
         sessions.Sync(games, plugins.Where(On), prefs, DrivingFeed);
         lastPid = -1; lastStrip = "";
