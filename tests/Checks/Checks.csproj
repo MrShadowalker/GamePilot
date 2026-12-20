@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <AssemblyName>GamePilot.Checks</AssemblyName>
+  <OutputType>Exe</OutputType>
+
+ </PropertyGroup>
+ <ItemGroup>
+ <ProjectReference Include="../../src/Core/Core.csproj"/>
+
+ </ItemGroup>
+</Project>

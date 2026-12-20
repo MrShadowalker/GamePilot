@@ -1,0 +1,94 @@
+using System.Text.RegularExpressions;
+using System.Text.Json;
+using Microsoft.Win32;
+using GamePilot.Sdk;
+namespace GamePilot.Core;
+
+public class Preferences
+{
+    public HashSet<string> Installed { get; set; } = [];
+    public bool Detect { get; set; } = true;
+    public OverlayOptions Hud { get; set; } = new();
+    public Dictionary<string, Profile> Profiles { get; set; } = [];
+    public Profile For(string id) => Profiles.TryGetValue(id, out var value) ? value : Profiles[id] = new();
+    public List<Game> Manual { get; set; } = [];
+    public HashSet<string> Stars { get; set; } = [];
+    public HashSet<string> Disabled { get; set; } = [];
+    public HashSet<string> Trusted { get; set; } = []; public bool Tray { get; set; } = true;
+    public string ReportFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "workSpace", "RallyPilot", "reports", "training");
+    public static Preferences Load(string file)
+    {
+        if (!File.Exists(file)) return new();
+        var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file)) ?? throw new InvalidDataException();
+        if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
+        return p;
+    }
+    public void Save(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var temp = file + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, file, true);
+    }
+}
+public static class Library
+{
+    public static string Steam => OperatingSystem.IsWindows() ? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string ?? "" : "";
+    static IEnumerable<string> Files(string folder, string mask)
+    {
+        try { return Directory.GetFiles(folder, mask); } catch { return []; }
+    }
+    public static List<Game> Scan(string steam, IEnumerable<Game> manual)
+    {
+        var result = new Dictionary<string, Game>();
+        if (!string.IsNullOrEmpty(steam))
+        {
+            var libs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(steam) };
+            var config = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+            if (File.Exists(config))
+            {
+                foreach (Match m in Regex.Matches(File.ReadAllText(config), "\"path\"\\s+\"([^\"]+)\""))
+                {
+                    var p = m.Groups[1].Value.Replace(@"\\", @"\");
+                    if (Path.IsPathFullyQualified(p) && !p.StartsWith(@"\\")) libs.Add(Path.GetFullPath(p));
+                }
+            }
+            foreach (var folder in libs) foreach (var file in Files(Path.Combine(folder, "steamapps"), "appmanifest_*.acf"))
+                {
+                    try
+                    {
+                        var raw = File.ReadAllText(file);
+                        string Get(string k) => Regex.Match(raw, "\"" + k + "\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase).Groups[1].Value;
+                        long Number(string k) => long.TryParse(Get(k), out var value) ? value : 0;
+                        var id = Get("appid"); var dir = Get("installdir"); var name = Get("name");
+                        if (!uint.TryParse(id, out _) || id == "228980" || id == "431960" || string.IsNullOrWhiteSpace(name) || dir.Length == 0 || dir != Path.GetFileName(dir) || dir is "." or "..") continue;
+                        var install = Path.Combine(folder, "steamapps", "common", dir);
+                        if (!Directory.Exists(install) || (Number("StateFlags") & 4) == 0) continue;
+                        var active = OperatingSystem.IsWindows() && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam\Apps\" + id, "Running", 0) is 1;
+                        result[id] = new(id, name, install, Number("SizeOnDisk"), Math.Clamp(Number("LastPlayed"), 0, 253402300799), active);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+        }
+        foreach (var g in manual.Where(g => g.Local && g.Id.StartsWith("local-"))) result[g.Id] = g;
+        return result.Values.OrderByDescending(g => g.Running).ThenByDescending(g => g.LastPlayed).ThenBy(g => g.Name).ToList();
+    }
+    public static string? Artwork(string id, string kind)
+    {
+        if (!uint.TryParse(id, out _) || Steam == "") return null;
+        var root = Path.Combine(Steam, "appcache", "librarycache");
+        var folder = Path.Combine(root, id);
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                var path = Directory.EnumerateFiles(folder, kind + "*.jpg", SearchOption.AllDirectories).Where(x => !x.Contains("_blur")).OrderByDescending(x => x.EndsWith("_schinese.jpg")).FirstOrDefault();
+                if (path != null) return path;
+            }
+            string old = Path.Combine(root, id + "_" + kind + ".jpg");
+            return File.Exists(old) ? old : null;
+        }
+        catch { return null; }
+    }
+}

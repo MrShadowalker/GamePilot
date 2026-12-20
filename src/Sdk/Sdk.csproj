@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <AssemblyName>GamePilot.Sdk</AssemblyName>
+  <OutputType>Library</OutputType>
+
+ </PropertyGroup>
+ <ItemGroup>
+
+
+ </ItemGroup>
+</Project>

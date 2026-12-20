@@ -1,0 +1,194 @@
+global using System;
+global using System.IO;
+global using System.Linq;
+global using System.Collections.Generic;
+global using System.Threading;
+global using System.Threading.Tasks;
+global using System.Diagnostics;
+global using System.Windows;
+global using System.Windows.Controls;
+global using System.Windows.Media;
+global using System.Windows.Media.Imaging;
+global using GamePilot.Core;
+global using GamePilot.Sdk;
+global using Forms = System.Windows.Forms;
+using System.Runtime.InteropServices;
+
+namespace GamePilot;
+static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        bool preview = args.Contains("--preview");
+        using var gate = new Mutex(true, preview ? null : @"Local\GamePilot.Desktop.v01", out bool first);
+        if (!first)
+        {
+            try { using var existing = EventWaitHandle.OpenExisting(@"Local\GamePilot.Show.v01"); existing.Set(); } catch { }
+            return 0;
+        }
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Show.v01");
+        var ui = new Shell(preview);
+        if (preview)
+        {
+            app.Dispatcher.InvokeAsync(async () =>
+            {
+                try { await ui.Preview(args[1]); app.Shutdown(0); }
+                catch (Exception e) { File.WriteAllText(Path.Combine(args[1], "preview-error.log"), e.ToString()); app.Shutdown(1); }
+            });
+        }
+        else
+        {
+            ThreadPool.RegisterWaitForSingleObject(wake, (_, _) => app.Dispatcher.BeginInvoke(ui.Reveal), null, -1, false);
+            ui.Show();
+        }
+        return app.Run();
+    }
+}
+partial class Shell : Window
+{
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+    const string bg = "#101216", side = "#15181D", card = "#1B1F25", hover = "#272E36", sub = "#A1ABB7", fg = "#F4F6FA", lime = "#BEF36A", dim = "#30363D";
+    static readonly string home = AppContext.BaseDirectory;
+    static readonly string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GamePilot");
+    readonly string settings = Path.Combine(local, "settings.json");
+    readonly bool preview;
+    readonly List<Plugin> plugins = Plugins.Discover(Path.Combine(home, "plugins"));
+    readonly Dictionary<string, Result> results = [];
+    readonly Dictionary<string, BitmapImage> images = [];
+    readonly StackPanel nav = new(), body = new();
+    readonly ScrollViewer screen = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    readonly TextBlock foot = Text("", 12, sub), notice = Text("", 12, lime);
+    readonly System.Windows.Threading.DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(18) };
+    Preferences prefs = new();
+    List<Game> games = [];
+    Forms.NotifyIcon? tray;
+    CancellationTokenSource token = new();
+    string page = "首页", filter = "", view = "全部", warning = "";
+    bool closing, busy;
+    public Shell(bool test)
+    {
+        preview = test;
+        Title = "GamePilot"; Background = Brush(bg); Foreground = Brush(fg); FontFamily = new FontFamily("Microsoft YaHei UI");
+        Width = Math.Min(1320, SystemParameters.WorkArea.Width * .94); Height = Math.Min(900, SystemParameters.WorkArea.Height * .94);
+        MinWidth = 960; MinHeight = 640; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        try { prefs = Preferences.Load(settings); } catch { warning = "配置无法读取，已临时使用默认值"; settings = Path.Combine(local, "recovered.json"); }
+        InitData();
+        var shell = new DockPanel { Background = Brush(bg) }; Content = shell;
+        var rail = new DockPanel { Margin = new Thickness(16, 27, 16, 22) };
+        var left = Box(rail, side, 0); left.Width = 202; DockPanel.SetDock(left, Dock.Left); shell.Children.Add(left);
+        var logo = Row(); logo.Margin = new Thickness(9, 0, 0, 43);
+        var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
+        logo.Children.Add(new Image { Width = 33, Height = 33, Source = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()) });
+        logo.Children.Add(Text("GamePilot", 21, fg, true, 10)); DockTop(rail, logo);
+        var bottom = new StackPanel { Margin = new Thickness(11, 0, 0, 0) };
+        bottom.Children.Add(Text("●   本地模式", 13, lime, true)); bottom.Children.Add(Gap(8)); bottom.Children.Add(foot); Bottom(rail, bottom);
+        rail.Children.Add(nav);
+        var main = new DockPanel { Margin = new Thickness(32, 22, 29, 10) };
+        screen.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = System.Windows.Markup.XamlReader.Parse("""
+  <Style TargetType="ScrollBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+   <Setter Property="Width" Value="8"/><Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="ScrollBar">
+     <Track x:Name="PART_Track" IsDirectionReversed="True">
+      <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#49525F" CornerRadius="4" Margin="1"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+     </Track>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  """);
+        screen.Content = body; body.Margin = new Thickness(0, 0, 8, 12);
+        main.Children.Add(screen); shell.Children.Add(main);
+        if (test) return;
+        SourceInitialized += (_, _) => { try { int value = 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref value, 4); } catch { } };
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("打开 GamePilot", null, (_, _) => Reveal());
+        menu.Items.Add("游戏库", null, (_, _) => { Reveal(); Go("游戏库"); });
+        menu.Items.Add("刷新游戏库", null, async (_, _) => await Refresh());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出 GamePilot", null, (_, _) => Quit());
+        tray = new Forms.NotifyIcon { Text = "GamePilot · 本地游戏助手", Icon = ico, Visible = true, ContextMenuStrip = menu };
+        tray.DoubleClick += (_, _) => Reveal();
+        Closing += (_, e) => { if (!closing && prefs.Tray) { e.Cancel = true; Hide(); } else Cleanup(); };
+        Closed += (_, _) => Application.Current.Shutdown();
+        Loaded += async (_, _) => { await Refresh(); if (!closing) { timer.Start(); StartLive(); } };
+        timer.Tick += async (_, _) =>
+        {
+            if (!IsVisible || WindowState == WindowState.Minimized || busy) return;
+            var manual = prefs.Manual.ToList();
+            List<Game> fresh;
+            try { fresh = await Task.Run(() => Library.Scan(Library.Steam, manual)); } catch { return; }
+            if (!fresh.Select(x => x with { Running = false }).OrderBy(x => x.Id).SequenceEqual(games.Select(x => x with { Running = false }).OrderBy(x => x.Id)) || LastReport() != reportStamp) await Refresh();
+        };
+    }
+    void Cleanup() { closing = true; StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
+    void Quit() { closing = true; Close(); }
+    public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
+    void Save() { if (preview) return; try { prefs.Save(settings); } catch (Exception e) { Error("未能保存偏好设置", e); } }
+    void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    void Go(string name) { page = name; screen.ScrollToTop(); Render(); }
+    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && (catalog.Contains(p) || p.Info.Id == "Rally" || p.Info.Id is "Storage" or "Session" || prefs.Trusted.Contains(p.Info.Id));
+    DateTime reportStamp;
+    DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
+    async Task Refresh()
+    {
+        if (busy) return;
+        busy = true; foot.Text = "正在读取本地游戏…"; var ct = token.Token;
+        try
+        {
+            var manual = prefs.Manual.ToList();
+            games = await Task.Run(() => Library.Scan(Library.Steam, manual));
+            if (!preview && !closing) { Apply(prefs.Detect ? await Task.Run(() => Detect.Running(games)) : []); }
+            results.Clear();
+            var report = Path.Combine(prefs.ReportFolder, "runs.json"); reportStamp = LastReport();
+            await Task.WhenAll(plugins.Where(p => On(p) && p.Info.Scope != "session").Select(async p =>
+            {
+                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct); }
+                catch { results[p.Info.Id] = new(1, "读取失败，请检查插件或数据路径", []); }
+            }));
+        }
+        catch (Exception e) { warning = "读取失败：" + e.Message; }
+        finally { busy = false; foot.Text = "v0.3.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+    }
+    public async Task Preview(string folder)
+    {
+        Directory.CreateDirectory(folder); prefs = new Preferences(); await Refresh();
+        selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
+        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "数据中心", "插件市场", "HUD 管理", "插件中心", "设置" })
+        {
+            Go(item);
+            var root = (FrameworkElement)Content;
+            root.Width = 1280; root.Height = 840; var size = new Size(1280, 840);
+            root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
+            var frame = new RenderTargetBitmap(1280, 840, 96, 96, PixelFormats.Pbgra32);
+
+
+            frame.Render(root);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(frame));
+            using var stream = File.Create(Path.Combine(folder, item + ".png")); png.Save(stream);
+        }
+        if (games.Count > 0)
+        {
+            var first = games[0];
+            Go("游戏库");
+            Star(first).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (!prefs.Stars.Contains(first.Id)) throw new InvalidOperationException("Favorite failed");
+            view = "收藏"; Go("游戏库");
+            if (((System.Windows.Controls.Primitives.UniformGrid)body.Children[^1]).Children.Count != 1) throw new InvalidOperationException("Filter failed");
+            filter = Guid.NewGuid().ToString("N"); Go("游戏库");
+            if (((System.Windows.Controls.Primitives.UniformGrid)body.Children[^1]).Children.Count != 0) throw new InvalidOperationException("Search failed");
+            view = "全部"; filter = ""; prefs.Stars.Clear();
+        }
+        prefs.Disabled.Add("Rally"); Go("插件中心"); await Refresh();
+        if (results.ContainsKey("Rally")) throw new InvalidOperationException("Disable failed");
+        prefs.Disabled.Clear(); await Refresh();
+        Go("插件市场"); foreach (var p in catalog) { Register(p); if (!plugins.Contains(p) || !On(p)) throw new Exception("Install"); Register(p); if (plugins.Contains(p) || prefs.Installed.Contains(p.Info.Id)) throw new Exception("Uninstall"); }
+        EnsureOverlay();
+        if (overlay.IsVisible || overlay.ShowActivated || overlay.IsHitTestVisible) throw new Exception("overlay focus");
+        overlay.Close(); overlay = null;
+        File.WriteAllLines(Path.Combine(folder, "checks.txt"), new[] { games.Count + " games" }.Concat(results.Select(p => p.Key + " " + p.Value.Summary)));
+    }
+}

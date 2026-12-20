@@ -1,0 +1,24 @@
+namespace GamePilot.Sdk;
+
+public record Game(string Id, string Name, string Folder, long Bytes, long LastPlayed, bool Running = false, bool Local = false);
+public record Query(int Api, Game[] Games, string? Report = null);
+public record Metric(string Label, string Value, double? Fraction = null);
+public record Result(int Api, string Summary, Metric[] Metrics);
+public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null);
+
+public static class Worker
+{
+    public static int Run(Func<Query, Result> execute)
+    {
+        Console.InputEncoding = System.Text.Encoding.UTF8;
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        try
+        {
+            var request = System.Text.Json.JsonSerializer.Deserialize<Query>(Console.ReadLine() ?? "");
+            if (request?.Api != 1) return 2;
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(execute(request)));
+            return 0;
+        }
+        catch (Exception e) { Console.Error.WriteLine(e.GetType().Name); return 1; }
+    }
+}

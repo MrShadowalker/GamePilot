@@ -1,0 +1,7 @@
+{
+  "Id": "Rally",
+  "Name": "Rally Pilot",
+  "Description": "查看最近赛段、累计里程和完赛次数。仅读取训练报告。",
+  "Api": 1,
+  "Scope": "report"
+}
