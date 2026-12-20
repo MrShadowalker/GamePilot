@@ -1,0 +1,53 @@
+name: Publish Windows client
+on:
+  push:
+    branches: [master]
+    paths: [tools/release/version.txt]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - id: build
+        shell: pwsh
+        run: |
+          $v = (Get-Content tools/release/version.txt -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$' -or $v -ne ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version) { throw 'Version mismatch' }
+          ./build.ps1
+          $dir = "artifacts/releases/GamePilot-$v"
+          dotnet run --project tests/Checks -c Release -- $dir
+          if ($LASTEXITCODE) { throw 'Checks failed' }
+          Compress-Archive -LiteralPath $dir -DestinationPath "GamePilot-$v-win-x64.zip"
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: GamePilot-*-win-x64.zip
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "GamePilot-$VERSION-win-x64.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GamePilot v$VERSION" --generate-notes
