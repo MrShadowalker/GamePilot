@@ -175,11 +175,12 @@ partial class Shell : Window
             if (!fresh.Select(x => x with { Running = false }).OrderBy(x => x.Id).SequenceEqual(games.Select(x => x with { Running = false }).OrderBy(x => x.Id)) || LastReport() != reportStamp) await Refresh();
         };
     }
-    void Cleanup() { closing = true; heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
+    void Cleanup() { EndLab(); closing = true; heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
     void Quit() { closing = true; Close(); }
     public void Start(string[] args)
     {
         if (args.Contains("--hidden-achievements")) { page = "成就攻略"; achievementFilter = 3; }
+        labAvailable=args.Contains("--analytics-lab");
         if (args.Contains("--stats")) page = "数据中心";
         if (args.Contains("--driving")) page = "驾驶中心";
         if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }

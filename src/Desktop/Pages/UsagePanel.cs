@@ -32,6 +32,7 @@ partial class Shell
     async Task ChangeUsage(bool enable)
     {
         if(usage==null || preview || usageBusy) return;
+        EndLab();
         usageBusy=true;
         usageRead++;
         usageDays=[];
@@ -63,13 +64,14 @@ partial class Shell
         var toggle=Switch(demo || Stats!=null,()=>_=ChangeUsage(Stats==null));
         toggle.IsEnabled=!usageBusy && usage!=null && !preview;
         Setting("仅在本机统计使用情况","默认关闭。开启后按 UTC 日期记录功能是否适用、尝试、成功及错误类别。关闭会清空本机统计，不影响游戏时长、训练记录和插件。",toggle);
-        var info=Text("不联网、不生成设备标识，不记录游戏名、账号、路径或驾驶数据。最多保留 30 个自然日，启动、读写时清理。统计不随备份迁移。",13,sub);
+        var info=Text("本地统计不联网、不生成设备标识，不记录游戏名、账号、路径或驾驶数据。最多保留 30 个自然日，启动、读写时清理。统计不随备份迁移。",13,sub);
         info.TextWrapping=TextWrapping.Wrap;
         body.Children.Add(info);
         if(usageBusy) { SettingsHeading("正在更新本地统计…"); return; }
         if(usage?.Failed==true)
             Setting("统计存储异常 · 已暂停记录","记录可能不完整，或关闭与清除未能持久化。请检查目录权限后重试。",ActionBtn("重试关闭并清除",()=>_=ChangeUsage(false)));
         if(!demo && Stats==null) return;
+        if(labAvailable && !preview) LabControls();
         SettingsHeading(demo?"本机使用概览  ·  模拟数据":"本机使用概览");
         var tools=Row();
         foreach(int n in new[]{1,7,30})

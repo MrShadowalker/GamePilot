@@ -1,5 +1,7 @@
 # 产品与工程讨论索引
 
+- [013 · 本机上报与运营看板](013-analytics-server.md) · SDK、Server 和 Console 已本地联调，生产数据库待决策
+
 - [012 · 可选的产品使用统计](012-usage.md) · 本地阶段已实现，联网待评审
 
 - [010 · 内置训练报告与逐游戏 HUD](010-hud-reports.md)

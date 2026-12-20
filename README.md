@@ -125,3 +125,7 @@ knowledge/steam/  离线成就攻略
 ## 许可证
 
 GamePilot 原创代码和随附文档采用 [MIT 许可证](LICENSE)。分发时请保留版权和许可声明。游戏本体、商标、封面、独立的 Rally Pilot 和第三方插件不包含在本项目授权范围内。
+
+### 本机开发工具
+
+[GamePilot Server 与 Console](docs/analytics.md) 提供 Analytics 回环联调、模拟数据和运营看板。它们独立于桌面客户端，默认不启动。当前仅支持本机开发验证，未部署云端。
