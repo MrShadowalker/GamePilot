@@ -6,7 +6,7 @@ partial class Shell
     readonly string bookPath = Path.Combine(local, "driving", "drivers.json");
     DriverBook drivers = new();
     string syncNote = "等待同步";
-    bool bridgeBusy, bookInvalid, readingPulse;
+    bool bridgeBusy, readingPulse;
     BridgePulse pulse = new("等待心跳");
     readonly TextBlock pulseText = Text("", 13, lime, true);
     readonly System.Windows.Threading.DispatcherTimer heartbeat = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -23,8 +23,6 @@ partial class Shell
     void StartDriving()
     {
         if (preview) return;
-        try { drivers = DriverBook.Load(bookPath); }
-        catch { bookInvalid = true; syncNote = "档案无法加载，原文件已保护，未覆盖。"; }
         _ = RecoverCaptures();
         heartbeat.Tick += async (_, _) =>
         {
@@ -54,12 +52,12 @@ partial class Shell
     }
     bool ChangeBook(Action<DriverBook> edit)
     {
-        if (bookInvalid || closing) return false;
+        if (closing) return false;
         try
         {
             var copy = new DriverBook { Drivers = [.. drivers.Drivers], Overrides = new(drivers.Overrides), Runs = new(drivers.Runs) };
             edit(copy);
-            if (!preview) copy.Save(bookPath);
+            if (!preview) store!.Save(copy);
             drivers = copy;
             return true;
         }
@@ -68,7 +66,7 @@ partial class Shell
     async Task SyncDrives()
     {
         if (!RallyEnabled) { syncNote = "桥接已关闭，保留本机记录。"; return; }
-        if (bridgeBusy || closing || bookInvalid) return;
+        if (bridgeBusy || closing) return;
         var folder = prefs.ReportFolder;
         var snapshot = drivers.Runs;
         bridgeBusy = true;

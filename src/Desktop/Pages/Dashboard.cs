@@ -10,7 +10,7 @@ partial class Shell
     {
         if (preview) return;
         foreach (var p in catalog.Where(p => prefs.Installed.Contains(p.Info.Id) && plugins.All(q => q.Info.Id != p.Info.Id))) plugins.Add(p);
-        try { history = PlayHistory.Open(Path.Combine(local, "playtime.json")); } catch { warning = "时长记录无法读取。为保护原文件，本次仅在内存中统计。"; }
+        history = PlayHistory.Open(store!);
     }
     void Track(IEnumerable<Game> list)
     {

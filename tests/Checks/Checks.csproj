@@ -5,6 +5,7 @@
 
  </PropertyGroup>
  <ItemGroup>
+ <None Include="../../updates/stable.json" Link="stable.json" CopyToOutputDirectory="PreserveNewest" />
  <ProjectReference Include="../../src/Core/Core.csproj"/>
 
  </ItemGroup>

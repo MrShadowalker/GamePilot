@@ -6,6 +6,14 @@ public sealed class PlayHistory
 {
     readonly Dictionary<string, (Game game, Guid session, DateTimeOffset since)> live = [];
     readonly List<Play> rows = [];
+    LocalStore? store;
+    readonly HashSet<int> changes = [];
+    public static PlayHistory Open(LocalStore source)
+    {
+        var result = new PlayHistory { store = source };
+        result.rows.AddRange(source.Read().Plays);
+        return result;
+    }
     string? file; bool dirty; DateTimeOffset saved;
     public IReadOnlyList<Play> Rows => rows;
     public static PlayHistory Open(string path)
@@ -36,6 +44,7 @@ public sealed class PlayHistory
                 var i = rows.FindLastIndex(r => r.Session == session && r.Day == day);
                 if (i < 0) rows.Add(new(id, game.Name, day, session, chunk));
                 else rows[i] = rows[i] with { Seconds = rows[i].Seconds + chunk };
+                if (store != null) changes.Add(i < 0 ? rows.Count - 1 : i);
                 elapsed -= chunk; since = since.AddSeconds(chunk); dirty = true;
             }
             if (active.ContainsKey(id)) live[id] = (game, session, since); else live.Remove(id);
@@ -45,7 +54,13 @@ public sealed class PlayHistory
     }
     public void Flush()
     {
-        if (file == null || !dirty) return;
+        if (!dirty) return;
+        if (store != null)
+        {
+            store.Upsert(changes.Select(i => rows[i]));
+            changes.Clear(); dirty = false; return;
+        }
+        if (file == null) return;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(rows));
         File.Move(file + ".tmp", file, true); dirty = false;

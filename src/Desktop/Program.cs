@@ -17,9 +17,30 @@ using System.Runtime.InteropServices;
 namespace GamePilot;
 static class Program
 {
+    internal static readonly string DataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GamePilot");
+    static void RecoverData(Exception ex)
+    {
+        if (MessageBox.Show("启动失败，已保留原文件。是否从可信备份恢复并重启？\n" + ex.Message,
+            "GamePilot",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "GamePilot (*.gpbackup)|*.gpbackup",
+            InitialDirectory = Path.Combine(DataRoot,"backups") };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            LocalStore.Recover(DataRoot,dialog.FileName);
+            UpdateHandoff.Launch(Environment.ProcessPath!,"--restored",Environment.ProcessId.ToString()).Dispose();
+        }
+        catch (Exception error) { MessageBox.Show(error.Message,"恢复未完成"); }
+    }
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 4 && args[0] == "--apply") return UpdateHandoff.Run(args);
+        if (args.Length >= 2 && args[0] == "--restored")
+        {
+            try { using var old = Process.GetProcessById(int.Parse(args[1])); old.WaitForExit(15000); }
+            catch (ArgumentException) { }
+        }
         bool preview = args.Contains("--preview");
         using var gate = new Mutex(true, preview ? null : @"Local\GamePilot.Desktop.v01", out bool first);
         if (!first)
@@ -30,7 +51,14 @@ static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Show.v01");
         using var driving = new EventWaitHandle(false, EventResetMode.AutoReset, preview ? null : @"Local\GamePilot.Driving.v01");
-        var ui = new Shell(preview);
+        Shell ui;
+        try { ui = new Shell(preview); }
+        catch (Exception ex)
+        {
+            if (preview) throw;
+            if (!args.Contains("--updated")) RecoverData(ex);
+            return 1;
+        }
         if (preview)
         {
             app.Dispatcher.InvokeAsync(async () =>
@@ -53,8 +81,8 @@ partial class Shell : Window
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
     const string bg = "#101216", side = "#15181D", card = "#1B1F25", hover = "#272E36", sub = "#A1ABB7", fg = "#F4F6FA", lime = "#BEF36A", dim = "#30363D";
     static readonly string home = AppContext.BaseDirectory;
-    static readonly string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GamePilot");
-    readonly string settings = Path.Combine(local, "settings.json");
+    static readonly string local = Program.DataRoot;
+    readonly LocalStore? store;
     readonly bool preview;
     readonly List<Plugin> plugins = Plugins.Discover(Path.Combine(home, "plugins"));
     readonly Dictionary<string, Result> results = [];
@@ -76,7 +104,14 @@ partial class Shell : Window
         Width = Math.Min(1320, SystemParameters.WorkArea.Width * .94); Height = Math.Min(900, SystemParameters.WorkArea.Height * .94);
         MinWidth = 960; MinHeight = 640; WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-        try { prefs = Preferences.Load(settings); } catch { warning = "配置无法读取，已临时使用默认值"; settings = Path.Combine(local, "recovered.json"); }
+        if (!test || File.Exists(Path.Combine(local, LocalStore.Filename)))
+        {
+            store = new LocalStore(local, test);
+            var snapshot = store.Read();
+            prefs = snapshot.Settings;
+            drivers = snapshot.Drivers;
+        }
+        else prefs = Preferences.Load(Path.Combine(local,"settings.json"));
         InitData(); StartDriving();
         var shell = new DockPanel { Background = Brush(bg) }; Content = shell;
         var rail = new DockPanel { Margin = new Thickness(16, 27, 16, 22) };
@@ -116,7 +151,7 @@ partial class Shell : Window
         tray.DoubleClick += (_, _) => Reveal();
         Closing += (_, e) => { if (!closing && prefs.Tray) { e.Cancel = true; Hide(); } else Cleanup(); };
         Closed += (_, _) => Application.Current.Shutdown();
-        Loaded += async (_, _) => { await Refresh(); if (!closing) { timer.Start(); StartLive(); } };
+        Loaded += async (_, _) => { await Refresh(); if (!closing) { timer.Start(); StartLive(); BeginUpdates(); } };
         timer.Tick += async (_, _) =>
         {
             if (!IsVisible || WindowState == WindowState.Minimized || busy) return;
@@ -136,11 +171,14 @@ partial class Shell : Window
         if (args.Contains("--stats")) page = "数据中心";
         if (args.Contains("--driving")) page = "驾驶中心";
         if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }
+        if (args.Contains("--rollback")) { warning = "新版启动失败，已恢复旧版。"; rollback = true; }
+        if (args.Contains("--restored")) { page = "设置"; notice.Text = "备份已恢复"; }
+        Loaded += (_, _) => UpdateHandoff.Ready(args);
         Show();
     }
     public void OpenDriving() { Navigate("驾驶中心"); if (!IsVisible || WindowState == WindowState.Minimized) Reveal(); }
     public void Reveal() { Show(); WindowState = WindowState.Normal; Activate(); _ = Refresh(); }
-    void Save() { if (preview) return; try { prefs.Save(settings); } catch (Exception e) { Error("未能保存偏好设置", e); } }
+    void Save() { if (preview) return; try { store!.Save(prefs); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
     void Go(string name) { page = name; screen.ScrollToTop(); Render(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
     bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && (catalog.Contains(p) || p.Info.Id == "Rally" || p.Info.Id is "Storage" or "Session" || prefs.Trusted.Contains(p.Info.Id));
@@ -166,7 +204,7 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.6.3    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.7.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     static bool HasLabel(DependencyObject root, string label)
     {
@@ -180,8 +218,8 @@ partial class Shell : Window
         Directory.CreateDirectory(folder);
         if (localView)
         {
-            history = PlayHistory.Open(Path.Combine(local, "playtime.json"));
-            drivers = GamePilot.Core.Activity.DriverBook.Load(bookPath);
+            history = store == null ? PlayHistory.Open(Path.Combine(local, "playtime.json")) : PlayHistory.Open(store);
+            if (store == null) drivers = GamePilot.Core.Activity.DriverBook.Load(bookPath);
             foreach (var p in catalog.Where(p => prefs.Installed.Contains(p.Info.Id) && plugins.All(q => q.Info.Id != p.Info.Id))) plugins.Add(p);
         }
         else prefs = new Preferences();

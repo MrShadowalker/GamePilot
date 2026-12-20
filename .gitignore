@@ -13,3 +13,11 @@ local/
 *.fh5bin
 *.partial
 *.indexed
+
+/docs_private/
+*.pfx
+*.p12
+*.key
+*.pem
+*.sqlite*
+*.gpbackup

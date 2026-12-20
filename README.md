@@ -4,7 +4,11 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.6.3 · 离线中文攻略
+## v0.7.0 · 更新与数据保护
+
+[产品规划](docs/product.md) · [决策记录](docs/decisions/README.md) · [升级和备份指南](docs/maintenance.md)
+
+在设置中检查签名版本、选择是否空闲下载及自动重启。首次启动会保留旧文件并迁入 SQLite，恢复前自动创建快照。
 
 [攻略知识库](docs/guides.md) · [社区与商业化提案](docs/business.md)
 
@@ -18,7 +22,7 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 ## 快速开始
 
-需要 Windows x64 和 .NET 8 Desktop Runtime。使用发布包时完整解压，保留 plugins 和 catalog 目录，运行 GamePilot.exe。升级前先从托盘退出旧版。同一 Windows 会话只允许运行一个实例。
+首次构建需要访问 NuGet。运行需要 Windows x64 和 .NET 8 Desktop Runtime。使用发布包时完整解压，保留 plugins 和 catalog 目录，运行 GamePilot.exe。从 0.6.x 手动升级前先从托盘退出旧版。同一 Windows 会话只允许运行一个实例。
 
 1. 在游戏库选择封面进入游戏详情页。非 Steam 游戏请添加实际游戏的 exe，避免选择启动器。
 2. 在插件中心的插件市场选择随包提供的可选插件。安装会在本机注册并启用插件，卸载会关闭实例并取消注册。离线包仍保留。插件中心提供全局开关，详情页可单独停用会话插件。
@@ -41,7 +45,7 @@ Steam 累计页展示当前登录账号在本机已安装游戏中可读取的�
 
 - GamePilot 每约 2 秒读取 Steam 运行标志及手动添加程序的路径。统计从本版首次识别开始，含后台和暂停时间，不叠加 Steam 历史。并发游戏分别计时。会话次数是观察到的连续运行次数。
 - 时长按本地日期跨日拆分。超过 15 秒的采样空档会切断会话，避免把睡眠时间计算在内。约每 30 秒、观察到游戏退出和正常关闭时保存。异常中断可能损失尚未保存的时长。
-- 设置和记录保存在 %LOCALAPPDATA%\GamePilot 下的 settings.json 与 playtime.json。关闭自动识别会同时停止计时、会话插件和 HUD。仅停用计时插件会隐藏对应实时组件，仍保留独立历史统计。
+- 设置和记录保存在 %LOCALAPPDATA%\GamePilot 下的 pilot.sqlite。关闭自动识别会同时停止计时、会话插件和 HUD。仅停用计时插件会隐藏对应实时组件，仍保留独立历史统计。
 - 游戏库读取本地清单和封面缓存。容量来自清单，不扫描游戏目录计算总量。游戏记录不会自动发送到网络。
 
 ## 插件
@@ -64,10 +68,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.6.3"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.7.0"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.6.3，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.7.0，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 
@@ -76,6 +80,8 @@ src/
   Desktop/        WPF 主窗口、托盘和叠加窗口
     Pages/        游戏库、详情、数据中心、市场和 HUD 编辑器
   Core/           游戏识别、插件管理和组件布局
+    Storage/      SQLite、迁移与逻辑快照
+    Updates/      版本验证、下载与回退
     Activity/     时长记录与存储
     Runtime/      依赖规划、会话进程、数据分发
     Adapters/     只读桥接、标准 CSV、平台时长
@@ -85,7 +91,10 @@ src/
   Sdk/            插件运行辅助
     Contracts/    版本化帧、会话及驾驶数据契约
 tests/Checks/     本地集成检查
-docs/             开发说明
+docs/             产品规划、决策和开发说明
+tools/release/    发布清单签名脚本
+updates/          正式与测试通道签名清单
+knowledge/steam/  离线成就攻略
 ```
 
 本机验证材料、开发环境、个人记录、快捷方式和构建输出不进入仓库。

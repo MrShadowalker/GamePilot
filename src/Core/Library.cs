@@ -6,6 +6,10 @@ namespace GamePilot.Core;
 
 public class Preferences
 {
+    public bool CheckUpdates { get; set; } = true;
+    public bool DownloadUpdates { get; set; }
+    public bool InstallUpdates { get; set; }
+    public bool PreviewChannel { get; set; }
     public bool PinDriving { get; set; }
     public bool PinAchievements { get; set; }
     public CatalogQuery Catalog { get; set; } = new();
@@ -22,7 +26,11 @@ public class Preferences
     public static Preferences Load(string file)
     {
         if (!File.Exists(file)) return new();
-        var p = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file)) ?? throw new InvalidDataException();
+        return Validate(JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file)));
+    }
+    public static Preferences Validate(Preferences? p)
+    {
+        if (p == null || p.Manual?.Any(g => g == null || string.IsNullOrEmpty(g.Id) || g.Name == null) == true) throw new InvalidDataException();
         p.Catalog ??= new();
         if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
         return p;

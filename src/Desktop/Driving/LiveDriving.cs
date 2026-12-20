@@ -55,7 +55,7 @@ partial class Shell
 
     async Task IndexCapture(DrivingSource source, string file)
     {
-        if (closing || bookInvalid || !importingFiles.Add(file)) return;
+        if (closing || !importingFiles.Add(file)) return;
         try
         {
             var run = await Task.Run(() => DriveImport.Read(file, source.Entry,

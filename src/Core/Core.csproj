@@ -5,6 +5,10 @@
 
  </PropertyGroup>
  <ItemGroup>
+ <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.22" />
+ <PackageReference Include="SQLitePCLRaw.core" Version="2.1.11" />
+ <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
+ <EmbeddedResource Include="Updates/publisher.pub" LogicalName="GamePilot.publisher" />
  <EmbeddedResource Include="../../knowledge/steam/*.json" LogicalName="GamePilot.Guides.%(Filename).json" />
  <ProjectReference Include="../Sdk/Sdk.csproj"/>
 

@@ -40,7 +40,11 @@ public sealed class DriverBook
     public static DriverBook Load(string file)
     {
         if (!File.Exists(file)) return new();
-        var b = JsonSerializer.Deserialize<DriverBook>(File.ReadAllBytes(file)) ?? throw new InvalidDataException();
+        return Validate(JsonSerializer.Deserialize<DriverBook>(File.ReadAllBytes(file)));
+    }
+    public static DriverBook Validate(DriverBook? b)
+    {
+        if (b == null) throw new InvalidDataException();
         if (b.Schema != 1 || b.Drivers == null || b.Runs == null || b.Overrides == null ||
             b.Drivers.Any(d => d == null || string.IsNullOrWhiteSpace(d.Name) || string.IsNullOrWhiteSpace(d.Id) || d.Id == Unknown) ||
             b.Drivers.Select(x => x.Id).Distinct().Count() != b.Drivers.Count ||

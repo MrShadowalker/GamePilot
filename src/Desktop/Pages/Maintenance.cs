@@ -1,0 +1,174 @@
+namespace GamePilot;
+
+partial class Shell
+{
+    bool rollback, updating, restoreDialog, autoPending;
+    string updateStatus = "启动时可自动检查，游戏中推迟安装";
+    ReleaseInfo? release;
+    string? downloaded;
+    void BeginUpdates()
+    {
+        timer.Tick += (_, _) =>
+        {
+            if (closing || !autoPending || updating || rollback || !IdleForMaintenance()) return;
+            autoPending = false;
+            if (downloaded == null && prefs.DownloadUpdates) _ = Download(true);
+            else if (downloaded != null && prefs.InstallUpdates) Install();
+        };
+        if (prefs.CheckUpdates && !rollback) _ = CheckRelease(true);
+    }
+    static bool IsRunning(string name)
+    {
+        var list = Process.GetProcessesByName(name);
+        foreach (var process in list) process.Dispose();
+        return list.Length > 0;
+    }
+    bool IdleForMaintenance() => !closing && !busy && !restoreDialog && !bridgeBusy &&
+        importingFiles.Count == 0 && captures.Count == 0 && !games.Any(g => g.Running) &&
+        !new[]{"dirtrally2","WRC","ForzaHorizon5"}.Any(IsRunning) &&
+        Detect.Running(games).Count == 0;
+
+    void UpdateView()
+    {
+        if (!closing && page == "设置") Render();
+    }
+    async Task CheckRelease(bool automatic)
+    {
+        if (updating || preview) return;
+        updating = true;
+        release = null; downloaded = null; autoPending = false;
+        updateStatus = "正在核对签名和版本…"; UpdateView();
+        try
+        {
+            var info = await ReleaseFeed.Check(prefs.PreviewChannel,token.Token);
+            if (closing) return;
+            release = info.Newer ? info : null;
+            updateStatus = release == null ? $"已是最新版本   ·   {DateTime.Now:HH:mm} 已检查" :
+                $"发现 v{info.Version}   ·   {info.Size/1048576.0:N1} MB   ·   {info.Notes}";
+            if (release != null)
+            {
+                notice.Text = $"有新版本 v{info.Version}，请查看设置";
+                autoPending = automatic && prefs.DownloadUpdates;
+            }
+        }
+        catch (Exception ex) { updateStatus = ex.Message; }
+        finally { updating = false; UpdateView(); }
+    }
+    async Task Download(bool automatic)
+    {
+        if (updating || release == null || preview) return;
+        updating = true; updateStatus = "正在下载并验证安装包…"; UpdateView();
+        try
+        {
+            var info = release;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token.Token);
+            limit.CancelAfter(TimeSpan.FromMinutes(15));
+            downloaded = await Task.Run(() => ReleaseFeed.Fetch(info,UpdateHandoff.Cache,limit.Token));
+            updateStatus = $"v{info.Version} 已校验   ·   安装前自动备份";
+            autoPending = automatic && prefs.InstallUpdates;
+        }
+        catch (Exception ex) { updateStatus = "下载未完成，可重试。 " + ex.Message; }
+        finally { updating = false; UpdateView(); }
+    }
+    void Install()
+    {
+        if (release == null || downloaded == null || updating || preview) return;
+        try
+        {
+            if (!IdleForMaintenance()) throw new IOException("游戏或同步进行中，请稍后安装。");
+            history.Flush();
+            store!.Backup("upgrade");
+            string exe = ReleaseFeed.Stage(release,downloaded,UpdateHandoff.Cache);
+            if (!IdleForMaintenance()) throw new IOException("当前有活动会话，已推迟。");
+            UpdateHandoff.Start(exe,!IsVisible);
+            Quit();
+        }
+        catch (Exception ex) { updateStatus = ex.Message; UpdateView(); }
+    }
+    void MakeBackup()
+    {
+        if (preview) return;
+        try
+        {
+            history.Flush();
+            store!.Backup();
+            notice.Text = "已创建本地备份";
+            Render();
+        }
+        catch (Exception ex) { Error("未能备份",ex); }
+    }
+    void RestoreBackup()
+    {
+        if (preview || updating || restoreDialog) return;
+        try
+        {
+            restoreDialog = true;
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "GamePilot (*.gpbackup)|*.gpbackup",
+                Title = "恢复可信的本地备份", InitialDirectory = store!.Backups };
+            if (dialog.ShowDialog(this) != true) return;
+            var b = LocalStore.Inspect(dialog.FileName);
+            if (MessageBox.Show(this,$"将替换设置、{b.Plays.Count} 条时长记录及 {b.Drivers.Runs.Count} 场驾驶摘要。\n" +
+                "自动保留恢复前的备份并重启。仅使用自己信任的备份。继续吗？","恢复数据",MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            restoreDialog = false;
+            if (!IdleForMaintenance() || updating) throw new IOException("请等游戏和同步结束后恢复。");
+            history.Flush();
+            var before = store.Restore(dialog.FileName);
+            try { UpdateHandoff.Launch(Environment.ProcessPath!,"--restored",Environment.ProcessId.ToString()).Dispose(); }
+            catch { store.Restore(before); throw; }
+            Quit();
+        }
+        catch (Exception e) { Error("恢复未完成",e); }
+        finally { restoreDialog = false; }
+    }
+    void Maintenance()
+    {
+        var actions = Row();
+        var check = ActionBtn(updating ? "处理中…" : "检查更新", () => _ = CheckRelease(false));
+        check.IsEnabled = !updating;
+        Append(actions,check);
+        if (!updating && release != null)
+            Append(actions,downloaded == null ? ActionBtn("下载更新",() => _ = Download(false),true)
+                : ActionBtn("安装并重启",Install,true));
+        var content = new StackPanel();
+        content.Children.Add(Pair(Text($"软件更新    v{ReleaseFeed.Current}",16,fg,true),actions));
+        var status = Text(updateStatus,13,sub); status.TextWrapping = TextWrapping.Wrap;
+        content.Children.Add(status);
+        content.Children.Add(Gap(14));
+        var options = new WrapPanel();
+        void Toggle(string name,bool value,Action toggle)
+        {
+            var btn = ActionBtn((value ? "✓  " : "○  ") + name, () =>
+            {
+                if (updating) return;
+                toggle(); autoPending = false; Save(); Render();
+            },value);
+            btn.IsEnabled = !updating;
+            btn.Margin = new Thickness(0,0,8,6);
+            options.Children.Add(btn);
+        }
+        Toggle("启动检查",prefs.CheckUpdates,() => {
+            prefs.CheckUpdates = !prefs.CheckUpdates;
+            if (!prefs.CheckUpdates) prefs.DownloadUpdates = prefs.InstallUpdates = false;
+        });
+        Toggle("空闲下载",prefs.DownloadUpdates,() => {
+            prefs.DownloadUpdates = !prefs.DownloadUpdates;
+            if (prefs.DownloadUpdates) prefs.CheckUpdates = true; else prefs.InstallUpdates = false;
+        });
+        Toggle("自动安装并重启",prefs.InstallUpdates,() => {
+            prefs.InstallUpdates = !prefs.InstallUpdates;
+            if (prefs.InstallUpdates) prefs.DownloadUpdates = prefs.CheckUpdates = true;
+        });
+        Toggle("测试通道",prefs.PreviewChannel,() => {
+            prefs.PreviewChannel = !prefs.PreviewChannel; release = null; downloaded = null;
+            updateStatus = "通道已切换，请重新检查";
+        });
+        content.Children.Add(options);
+        body.Children.Add(Box(content,card,12,18)); body.Children.Add(Gap(14));
+        var files = Row();
+        Append(files,ActionBtn("立即备份",MakeBackup,true));
+        Append(files,ActionBtn("恢复…",RestoreBackup));
+        Append(files,ActionBtn("打开备份目录",() => { if (!preview) Open(store!.Backups); }));
+        Line("本地数据   ·   SQLite","设置、时长和驾驶档案   ·   不含游戏存档及原始遥测",files);
+    }
+}
