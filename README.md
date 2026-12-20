@@ -4,7 +4,11 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
 
-## v0.6.0 · 跨游戏遥测、成就与专题导航
+## v0.6.3 · 离线中文攻略
+
+[攻略知识库](docs/guides.md) · [社区与商业化提案](docs/business.md)
+
+成就页支持筛选隐藏项、单独揭晓和再次隐藏。金色标记在揭晓后保留。本地攻略直接展开，Steam 搜攻略会打开社区搜索。
 
 [设计依据](docs/design-decisions.md) · [平台接入](docs/platforms.md) · [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
 
@@ -22,6 +26,8 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 4. 关闭窗口默认收进托盘，仍可检测游戏。完全退出后停止检测和计时。程序不注册开机自启。
 
 ## 游戏库排序和筛选
+
+卡片优先使用 Steam 本地横幅，兼容 header、library_header、中文版本和旧式文件名。无法解码时继续尝试背景图及竖版封面，排除模糊图和标志。没有可用图片时保留文字底图。
 
 选择最近游玩、累计时长、名称或占用空间，再点同一项可反向排序。缺少时间或容量信息的游戏排在最后。累计时长优先读取当前 Steam 账号本地缓存的 Playtime。没有平台数据时回退到 GamePilot 本机计时，并标注来源。缺少两种记录时显示暂无记录。可组合来源、收藏、运行状态和多个搜索词。筛选和排序自动保存，搜索词只在当次运行保留。清空筛选会保留排序。
 
@@ -58,10 +64,10 @@ DiRT Rally 2.0 默认关闭 GamePilot HUD。可选择[由 GamePilot 托管 Rally
 dotnet build GamePilot.sln -c Release
 ./build.ps1 -Preview
 node --test tests/managed.test.mjs tests/wrc-capture.test.mjs
-dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.6.0"
+dotnet run --project tests/Checks -c Release -- "$PWD\artifacts\releases\GamePilot-0.6.3"
 ```
 
-构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.6.0，包含本机游戏库信息，请勿直接公开。
+构建脚本优先使用 .tools/dotnet 中的本地 SDK，找不到时使用 PATH。预览会离屏渲染页面到 artifacts/previews/0.6.3，包含本机游戏库信息，请勿直接公开。
 
 ## 文件结构
 

@@ -124,7 +124,7 @@ partial class Shell
         }));
         Setting("本地偏好设置", local, ActionBtn("打开目录", () => { Directory.CreateDirectory(local); Open(local); }));
         Setting("插件目录", "安装新插件后请重新启动 GamePilot。", ActionBtn("打开目录", () => Open(Path.Combine(home, "plugins"))));
-        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.6.0     ·     Windows x64     ·     本地运行", 13, sub));
+        body.Children.Add(Gap(14)); body.Children.Add(Text("GamePilot   /   0.6.3     ·     Windows x64     ·     本地运行", 13, sub));
         body.Children.Add(Gap(18)); body.Children.Add(ActionBtn("退出 GamePilot", Quit));
     }
 }

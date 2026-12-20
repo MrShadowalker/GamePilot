@@ -70,21 +70,21 @@ partial class Shell
     {
         var key = game.Id + type;
         if (images.TryGetValue(key, out var cache)) return cache;
+        foreach (string file in Library.ArtworkCandidates(Library.Steam, game.Id, type == "library_hero"))
         try
         {
-            string? file = Library.Artwork(game.Id, type);
-            if (file == null) return null;
             var bmp = new BitmapImage(); bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.DecodePixelWidth = type == "library_hero" ? 1680 : 520;
             bmp.UriSource = new Uri(file); bmp.EndInit(); bmp.Freeze();
             if (images.Count > 160) images.Clear(); images[key] = bmp; return bmp;
         }
-        catch { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException or System.Runtime.InteropServices.COMException) { }
+        return null;
     }
     static LinearGradientBrush Fade(string a, string b, double angle = 0) => new(Brush(a).Color, Brush(b).Color, angle);
     Border Cover(Game g, bool hero)
     {
-        var pic = Art(g, hero ? "library_hero" : "library_header") ?? Art(g, "library_600x900");
+        var pic = Art(g, hero ? "library_hero" : "library_header");
         return new Border { CornerRadius = new(hero ? 16 : 10), Background = pic == null ? Fade("#373B60", "#1D534C", 22) : new ImageBrush(pic) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Center } };
     }
     static string Played(Game g)
@@ -127,7 +127,7 @@ partial class Shell
     {
         var tile = new StackPanel();
         var cover = Cover(g, false); cover.Height = full ? 123 : 114;
-        if (Art(g, "library_header") == null && Art(g, "library_600x900") == null) cover.Child = Text(g.Name, 15, fg, true, 12);
+        if (cover.Background is not ImageBrush) cover.Child = Text(g.Name, 15, fg, true, 12);
         tile.Children.Add(cover); tile.Children.Add(Gap(10));
         var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         caption.Children.Add(Text(g.Name, 14, fg, true)); caption.Children.Add(Gap(4)); var detail = full ? prefs.Catalog.Sort switch { GameSort.Size => g.Bytes > 0 ? $"{g.Bytes / 1073741824d:N1} GiB" : "大小未知", GameSort.Hours => TotalLabel(g, seconds), GameSort.Name => g.Local ? "本地添加" : "Steam", _ => Played(g) } : Played(g);

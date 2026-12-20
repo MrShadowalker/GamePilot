@@ -78,21 +78,34 @@ public static class Library
         foreach (var g in manual.Where(g => g.Local && g.Id.StartsWith("local-"))) result[g.Id] = g;
         return result.Values.OrderByDescending(g => g.Running).ThenByDescending(g => g.LastPlayed).ThenBy(g => g.Name).ToList();
     }
-    public static string? Artwork(string id, string kind)
+    public static IEnumerable<string> ArtworkCandidates(string steam, string id, bool hero)
     {
-        if (!uint.TryParse(id, out _) || Steam == "") return null;
-        var root = Path.Combine(Steam, "appcache", "librarycache");
-        var folder = Path.Combine(root, id);
+        if (!uint.TryParse(id, out _) || string.IsNullOrWhiteSpace(steam)) return [];
+        var root = Path.Combine(steam, "appcache", "librarycache");
+        string[] names = hero
+            ? ["library_hero", "library_header", "header", "library_capsule", "library_600x900"]
+            : ["library_header", "header", "library_hero", "library_capsule", "library_600x900"];
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2,
+            IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         try
         {
-            if (Directory.Exists(folder))
+            var folder = Path.Combine(root, id);
+            var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*", options) : [];
+            var legacy = Directory.Exists(root) ? Directory.GetFiles(root, id + "_*") : [];
+            var candidates = new List<(string Path, int Kind, int Language)>();
+            foreach (string file in files.Concat(legacy))
             {
-                var path = Directory.EnumerateFiles(folder, kind + "*.jpg", SearchOption.AllDirectories).Where(x => !x.Contains("_blur")).OrderByDescending(x => x.EndsWith("_schinese.jpg")).FirstOrDefault();
-                if (path != null) return path;
+                if (Path.GetExtension(file).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png")) continue;
+                var stem = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                if (stem.StartsWith(id + "_")) stem = stem[(id.Length + 1)..];
+                if (stem.Contains("_blur")) continue;
+                int rank = Array.FindIndex(names, n => stem == n || stem.StartsWith(n + "_", StringComparison.Ordinal));
+                if (rank < 0) continue;
+                int language = stem.EndsWith("_schinese") ? 0 : stem == names[rank] ? 1 : 2;
+                candidates.Add((file, rank, language));
             }
-            string old = Path.Combine(root, id + "_" + kind + ".jpg");
-            return File.Exists(old) ? old : null;
+            return candidates.OrderBy(c => c.Kind).ThenBy(c => c.Language).ThenBy(c => c.Path, StringComparer.Ordinal).Select(c => c.Path);
         }
-        catch { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 }

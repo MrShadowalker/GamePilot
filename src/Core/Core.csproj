@@ -5,6 +5,7 @@
 
  </PropertyGroup>
  <ItemGroup>
+ <EmbeddedResource Include="../../knowledge/steam/*.json" LogicalName="GamePilot.Guides.%(Filename).json" />
  <ProjectReference Include="../Sdk/Sdk.csproj"/>
 
  </ItemGroup>

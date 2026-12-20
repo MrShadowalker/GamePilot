@@ -35,7 +35,7 @@ static class Program
         {
             app.Dispatcher.InvokeAsync(async () =>
             {
-                try { await ui.Preview(args[1]); app.Shutdown(0); }
+                try { await ui.Preview(args[1], args.Contains("--local-view")); app.Shutdown(0); }
                 catch (Exception e) { File.WriteAllText(Path.Combine(args[1], "preview-error.log"), e.ToString()); app.Shutdown(1); }
             });
         }
@@ -132,6 +132,7 @@ partial class Shell : Window
     void Quit() { closing = true; Close(); }
     public void Start(string[] args)
     {
+        if (args.Contains("--hidden-achievements")) { page = "成就攻略"; achievementFilter = 3; }
         if (args.Contains("--stats")) page = "数据中心";
         if (args.Contains("--driving")) page = "驾驶中心";
         if (args.Contains("--tray")) { ShowActivated = false; ShowInTaskbar = false; Loaded += (_, _) => { Hide(); ShowInTaskbar = true; ShowActivated = true; }; }
@@ -165,7 +166,7 @@ partial class Shell : Window
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }
-        finally { busy = false; foot.Text = "v0.6.0    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
+        finally { busy = false; foot.Text = "v0.6.3    /    " + games.Count + " 款游戏"; if (!ct.IsCancellationRequested) Render(); }
     }
     static bool HasLabel(DependencyObject root, string label)
     {
@@ -174,11 +175,19 @@ partial class Shell : Window
             if (HasLabel(child, label)) return true;
         return false;
     }
-    public async Task Preview(string folder)
+    public async Task Preview(string folder, bool localView)
     {
-        Directory.CreateDirectory(folder); prefs = new Preferences(); await Refresh(); await SyncDrives();
+        Directory.CreateDirectory(folder);
+        if (localView)
+        {
+            history = PlayHistory.Open(Path.Combine(local, "playtime.json"));
+            drivers = GamePilot.Core.Activity.DriverBook.Load(bookPath);
+            foreach (var p in catalog.Where(p => prefs.Installed.Contains(p.Info.Id) && plugins.All(q => q.Info.Id != p.Info.Id))) plugins.Add(p);
+        }
+        else prefs = new Preferences();
+        await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "插件市场", "HUD 管理", "插件中心", "设置" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置" })
         {
             if (item == "非驾驶详情")
             {
@@ -187,11 +196,21 @@ partial class Shell : Window
                 Details(other);
                 if (HasLabel(body, "驾驶中心")) throw new InvalidOperationException("Unrelated driving entry");
             }
-            else Go(item);
-            if (HasLabel(nav, "驾驶中心") || HasLabel(nav, "插件市场")) throw new InvalidOperationException("Unexpected navigation");
+            else if (item == "本地攻略")
+            {
+                var first = achievements.Take(12).FirstOrDefault(a => Visible(a) && book?.Tips.ContainsKey(a.Id) == true);
+                if (first == null) continue;
+                expanded.Add(first.Id);
+                Go("成就攻略");
+                expanded.Clear();
+            }
+            else if (item == "隐藏成就") { achievementFilter = 3; Go("成就攻略"); achievementFilter = 0; }
+            else Go(item == "游戏库末页" ? "游戏库" : item);
+            if (HasLabel(nav, "驾驶中心") != prefs.PinDriving || HasLabel(nav, "插件市场")) throw new InvalidOperationException("Unexpected navigation");
             var root = (FrameworkElement)Content;
             root.Width = 1280; root.Height = 840; var size = new Size(1280, 840);
             root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
+            if (item == "游戏库末页") { screen.ScrollToBottom(); root.UpdateLayout(); }
             var frame = new RenderTargetBitmap(1280, 840, 96, 96, PixelFormats.Pbgra32);
 
 
@@ -199,6 +218,10 @@ partial class Shell : Window
             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(frame));
             using var stream = File.Create(Path.Combine(folder, item + ".png")); png.Save(stream);
         }
+        File.WriteAllLines(Path.Combine(folder, "artwork.txt"), games.Select(g =>
+            $"{g.Id}  {g.Name}  {Art(g,"library_header")?.UriSource?.Segments.LastOrDefault() ?? "MISSING"}"));
+        if (localView) return;
+        CheckAchievementPrivacy();
         prefs.PinDriving = prefs.PinAchievements = true;
         Go("驾驶中心");
         if (!HasLabel(nav, "驾驶中心") || !HasLabel(nav, "成就攻略")) throw new InvalidOperationException("Missing shortcuts");

@@ -4,9 +4,17 @@ partial class Shell
 {
     string? achievementGame;
     int achievementFilter, achievementPage;
-    bool revealHidden;
+    // Per-game view state only. Never change Steam's unlock flags.
+    readonly Dictionary<string, bool> visibility = [];
+    bool Visible(Achievement a) => !a.Hidden || visibility.GetValueOrDefault(a.Id, a.Earned == true);
+    void SetVisible(Achievement a, bool show)
+    {
+        visibility[a.Id] = show;
+        if (!show) expanded.Remove(a.Id);
+    }
     List<Achievement> achievements = [];
     string? loadedApp;
+    GamePilot.Core.GuideBook? book;
     readonly HashSet<string> expanded = [];
 
     void OpenAchievements(string? id)
@@ -14,7 +22,7 @@ partial class Shell
         achievementGame = id;
         loadedApp = null;
         achievementPage = achievementFilter = 0;
-        revealHidden = false;
+        visibility.Clear();
         expanded.Clear();
         Go("成就攻略");
     }
@@ -33,7 +41,10 @@ partial class Shell
         var game = list.Find(g => g.Id == achievementGame) ?? list[0];
         if (game.Id != loadedApp)
         {
+            visibility.Clear();
+            expanded.Clear();
             achievements = SteamAchievements.Read(game.Id);
+            book = GamePilot.Core.GuideBook.Load(game.Id);
             loadedApp = game.Id;
         }
         var menu = new ContextMenu();
@@ -60,48 +71,89 @@ partial class Shell
         var count = achievements.Count(a => a.Earned == true);
         string summary = achievements.Any(a => a.Earned == null) ? $"共 {achievements.Count} 项 · 个人进度未知" :
             $"已解锁 {count} / {achievements.Count}    ·    {count * 100d / achievements.Count:F0}%";
-        Line(summary, "当前 Steam 账号的本地缓存，可能晚于平台。", ActionBtn(revealHidden ? "隐藏剧透" : "显示隐藏条件", () => { revealHidden = !revealHidden; Render(); }));
-        var rows = achievements.Where(a => achievementFilter switch { 1 => a.Earned == false, 2 => a.Earned == true, _ => true }).ToList();
+        var secrets = achievements.Where(a => a.Hidden).ToList();
+        var bulk = Row();
+        if (secrets.Count > 0)
+        {
+            var showAll = secrets.Any(a => !Visible(a));
+            Append(bulk, ActionBtn(showAll ? "揭晓全部隐藏成就" : "收起全部隐藏成就", () =>
+            {
+                foreach (var secret in secrets) SetVisible(secret, showAll);
+                Render();
+            }));
+        }
+        var covered = achievements.Count(a => book?.Tips.ContainsKey(a.Id) == true);
+        Line(summary, $"本地中文攻略 {covered} / {achievements.Count}    ·    进度来自 Steam 缓存，可能有延迟", bulk);
+        var rows = achievements.Where(a => achievementFilter switch { 1 => a.Earned == false, 2 => a.Earned == true, 3 => a.Hidden, _ => true }).ToList();
+        if (achievementFilter == 3) rows = rows.OrderBy(a => a.Earned == true).ToList();
         const int size = 12;
         achievementPage = Math.Clamp(achievementPage, 0, Math.Max(0, (rows.Count - 1) / size));
         var pager = Row();
         if (achievementPage > 0) Append(pager, ActionBtn("上一页", () => { achievementPage--; Render(); }));
         Append(pager, Text($"{achievementPage + 1} / {Math.Max(1, (rows.Count + size - 1) / size)}", 14, sub));
         if ((achievementPage + 1) * size < rows.Count) Append(pager, ActionBtn("下一页", () => { achievementPage++; Render(); }));
-        body.Children.Add(Pair(Choice(["全部", "未解锁", "已解锁"], achievementFilter, i => { achievementFilter = i; achievementPage = 0; }), pager));
+        body.Children.Add(Pair(Choice(["全部", "未解锁", "已解锁", $"隐藏成就 {secrets.Count}"], achievementFilter, i => { achievementFilter = i; achievementPage = 0; }), pager));
         body.Children.Add(Gap(12));
         if (rows.Count == 0) body.Children.Add(Text("此筛选下没有可显示的成就。", 14, sub));
         foreach (var a in rows.Skip(achievementPage * size).Take(size))
         {
-            bool hide = !revealHidden && a.Hidden && a.Earned != true;
+            bool hide = !Visible(a);
             var actions = Row();
+            if (a.Hidden)
+                Append(actions, ActionBtn(hide ? "查看此项" : "再次隐藏", () => { SetVisible(a, hide); Render(); }, hide));
             if (!hide)
             {
-                if (Tips.ContainsKey((game.Id, a.Id)))
-                    Append(actions, ActionBtn(expanded.Contains(a.Id) ? "收起" : "攻略", () => { if (!expanded.Add(a.Id)) expanded.Remove(a.Id); Render(); }, true));
-                Append(actions, ActionBtn("搜攻略", () => Community(game.Id, a.Title)));
+                if (book?.Tips.ContainsKey(a.Id) == true)
+                    Append(actions, ActionBtn(expanded.Contains(a.Id) ? "收起攻略" : "本地攻略", () => { if (!expanded.Add(a.Id)) expanded.Remove(a.Id); Render(); }, true));
+                Append(actions, ActionBtn("Steam 搜攻略", () => Community(game.Id, a.Title)));
             }
             var title = (a.Earned switch { true => "✓  ", false => "○  ", _ => "?  " }) + (hide ? "隐藏成就" : a.Title);
-            var text = hide ? "解锁后显示，或主动显示隐藏条件。" : a.Description;
-            Line(title, text.Length == 0 ? "未提供说明" : text, actions);
-            if (!hide && expanded.Contains(a.Id) && Tips.TryGetValue((game.Id, a.Id), out var note))
+            var text = hide ? "查看后会显示名称和解锁条件，可能涉及剧透。" : a.Description;
+            var info = new StackPanel();
+            var heading = new DockPanel();
+            if (a.Hidden)
+            {
+                var badge = Box(Text("隐藏", 12, "#FFD28A", true), "#48371F", 5, 5);
+                badge.Margin = new Thickness(0, 0, 9, 0);
+                heading.Children.Add(badge);
+            }
+            var caption = Text(title, 16, fg, true);
+            caption.TextWrapping = TextWrapping.Wrap;
+            heading.Children.Add(caption);
+            info.Children.Add(heading);
+            info.Children.Add(Gap(5));
+            var condition = Text(text.Length == 0 ? "未提供说明" : text, 13, sub);
+            condition.TextWrapping = TextWrapping.Wrap;
+            info.Children.Add(condition);
+            body.Children.Add(Box(Pair(info, actions), card, 13, 17));
+            body.Children.Add(Gap(10));
+            if (!hide && expanded.Contains(a.Id) && book != null && book.Tips.TryGetValue(a.Id, out var note))
             {
                 var help = Text(note, 14, lime); help.TextWrapping = TextWrapping.Wrap;
-                body.Children.Add(Box(help, card, 10, 14)); body.Children.Add(Gap(10));
+                var panel = new StackPanel();
+                panel.Children.Add(Text("解锁提示   ·   社区草稿，未逐项实测", 12, sub));
+                panel.Children.Add(Gap(6));
+                panel.Children.Add(help);
+                panel.Children.Add(Gap(6));
+                var advice = Text(book.Advice, 13, sub);
+                advice.TextWrapping = TextWrapping.Wrap;
+                panel.Children.Add(advice);
+                var links = Row();
+                foreach (var source in book.Sources.Skip(1))
+                {
+                    if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.Scheme != "https"
+                        || uri.UserInfo.Length != 0 || uri.HostNameType != UriHostNameType.Dns) continue;
+                    var reference = ActionBtn("游戏参考 ↗ " + uri.Host, () =>
+                    {
+                        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+                        catch (Exception e) { Error("无法打开参考资料", e); }
+                    });
+                    reference.ToolTip = uri.AbsoluteUri;
+                    Append(links, reference);
+                }
+                panel.Children.Add(links);
+                body.Children.Add(Box(panel, card, 10, 14)); body.Children.Add(Gap(10));
             }
         }
     }
-    static readonly Dictionary<(string Game, string Id), string> Tips = new()
-    {
-        [("2215430", "livinglegend")] = "先完成本篇主线，再按地区清理支线和探索项目。核对本篇未解锁项时，把壹岐岛和奇谭模式的成就分开，避免为本篇全成就多跑一轮。",
-        [("2215430", "_autoGenTrophy_0001")] = "跟随序章指引寻找家传太刀，按任务标记潜行并取回武器。此项随剧情推进，无需额外收集。",
-        [("690790", "1")] = "单独建立启用专家伤害的拉力赛，优先选熟悉的短赛段，以完赛为目标。统计的是赛段，别把维修区算进去。保留原有练习赛事的设置。",
-        [("690790", "2")] = "从自由模式创建一场短的自定义冠军赛，完成最后一个赛段并进入冠军赛结算。只跑计时赛或保存赛事模板不会完成目标。",
-        [("690790", "3")] = "在购买车辆页面检查二手车源，优先选择尚未拥有且价格较低的车型。每次确认车辆已入库再计数，留出维修预算。",
-        [("1849250", "1")] = "进入精彩时刻，先选熟悉的车辆和短赛段。开跑前看清金牌条件，先稳定完赛再压缩用时，逐项核对五枚金牌。",
-        [("1849250", "2")] = "进入生涯模式，选择创建车队并完成车队设置。先确认存档位置，保留已有生涯进度。",
-        [("1849250", "4")] = "按生涯日历推进首个赛季并完成赛季结算。预留维修预算，优先保证能持续参赛。",
-        [("1551360", "ACHIEVEMENT_1")] = "完成开场驾驶流程，沿路线抵达墨西哥嘉年华，等待引导结束后查看解锁状态。",
-        [("1551360", "ACHIEVEMENT_2")] = "在地图选择一场短距离普通赛事，按检查点跑完全程并进入结算。只在开放世界开到终点不算完成赛事。"
-    };
 }

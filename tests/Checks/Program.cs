@@ -14,6 +14,23 @@ void Check(bool ok, string what)
 }
 try
 {
+    Check(GuideBook.Load("../123") == null && GuideBook.Load("0") == null, "Unknown guide");
+    var books = GuideBook.AppIds.Select(id => GuideBook.Load(id)!).ToList();
+    Check(books.Count >= 19 && books.Sum(b => b.Tips.Count) >= 1809 &&
+        books.All(b => b.Sources.Length > 0 && b.Sources.All(s => Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme == "https") &&
+            b.Tips.Count > 0 && b.Tips.All(t => t.Key.Length > 0 && t.Value.Any(c => c is >= '一' and <= '龥'))), "Embedded Chinese guides");
+    Check(GuideBook.Load("690790")!.Tips["1"] != GuideBook.Load("1849250")!.Tips["1"], "Per-game keys");
+    var art = Path.Combine(dir, "appcache", "librarycache");
+    string leaf = Path.Combine(art, "123", "hash");
+    Directory.CreateDirectory(leaf);
+    foreach (var name in new[] { "header.jpg", "header_schinese.jpg", "library_capsule.jpg", "library_hero_blur.jpg", "library_hero.png", "logo.png" })
+        File.WriteAllText(Path.Combine(leaf, name), "");
+    string[] Art(bool hero) => Library.ArtworkCandidates(dir, "123", hero).Select(x => Path.GetFileName(x)).ToArray();
+    Check(Art(false).SequenceEqual(["header_schinese.jpg","header.jpg","library_hero.png","library_capsule.jpg"]), "localized header fallback without blurred files or logos");
+    Check(Art(true)[0] == "library_hero.png", "hero art remains landscape");
+    File.WriteAllText(Path.Combine(art, "123_library_header.jpg"), "");
+    Check(Art(false)[0] == "123_library_header.jpg", "legacy horizontal cover before generic header");
+    Check(!Library.ArtworkCandidates(dir, "124", false).Any(), "never borrow another game cover");
     var prefsPath = Path.Combine(dir, "settings.json");
     var prefs = Preferences.Load(prefsPath);
     Check(prefs.Tray && prefs.Manual.Count == 0, "clean state");
