@@ -238,14 +238,16 @@ partial class Shell : Window
         else { prefs = new Preferences(); SetAppearance(false,false); }
         await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "账号设置", "外观设置", "游戏与插件设置", "数据与存储设置", "隐私设置", "隐私统计设置", "软件更新设置", "故障外观设置", "故障首页", "故障详情", "窄屏首页", "窄屏详情" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "账号设置", "账号资料设置", "外观设置", "游戏与插件设置", "数据与存储设置", "隐私设置", "隐私统计设置", "软件更新设置", "故障外观设置", "故障首页", "故障详情", "窄屏首页", "窄屏详情" })
         {
             if (item.EndsWith("设置"))
             {
                 SetAppearance(item.StartsWith("故障"),false);
                 var section=SettingsSections.FirstOrDefault(x=>item.Contains(x.Name));
                 usageDemo=item=="隐私统计设置";
+                previewProfile=item=="账号资料设置";
                 OpenSettings(section.Area);
+                previewProfile=false;
                 if (HasLabel(body,"GamePilot 账号") != (section.Area == SettingsArea.Account) ||
                     HasLabel(rail,"极光") || HasLabel(rail,"故障") ||
                     HasLabel(body,"隐私与使用统计") != (section.Area == SettingsArea.Privacy) ||

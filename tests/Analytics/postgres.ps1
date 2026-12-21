@@ -162,12 +162,16 @@ basic_archive.archive_directory = '$walPath'
     $mailBlocked=$true
     Use-Server {
         Test-Accounts
+        $otherProfilePassword=New-TestSecret
+        Set-TestAccount reset second $otherProfilePassword
+        $oldOther=$env:GP_TEST_OTHER_PLAYER
         $oldPlayer=$env:GP_TEST_PLAYER
         try {
             $env:GP_TEST_PLAYER=$playerPassword
+            $env:GP_TEST_OTHER_PLAYER=$otherProfilePassword
             & $Dotnet "$root/tests/DesktopIdentity/bin/Release/net8.0-windows/DesktopIdentity.dll" "$work/test-vault"
             if($LASTEXITCODE){throw 'Native account test failed'}
-        } finally {$env:GP_TEST_PLAYER=$oldPlayer}
+        } finally {$env:GP_TEST_PLAYER=$oldPlayer;$env:GP_TEST_OTHER_PLAYER=$oldOther}
         $null=Invoke-LocalApi '/api/auth/email' $null POST @{email='retry@example.invalid';purpose='verify'} 202
         for($i=0;$i -lt 40;$i++){
             $pending=Read-Sql "SELECT count(*) FROM gp_identity.outbox WHERE status='pending' AND attempts>=1 AND payload IS NOT NULL"

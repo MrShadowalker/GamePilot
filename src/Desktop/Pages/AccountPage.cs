@@ -5,7 +5,7 @@ namespace GamePilot;
 partial class Shell
 {
     DesktopAccount? account;
-    bool accountBusy,waitingWechat;
+    bool accountBusy,waitingWechat,previewProfile,rememberWechat;
     string accountNote="";
     async Task AccountAction(Func<DesktopAccount,Task> action,string success="")
     {
@@ -33,6 +33,7 @@ partial class Shell
                 _=>"连接失败，请检查账号服务和证书。远端操作未确认，本地游戏仍可使用。"
             };
         }
+        catch(ProfileChange ex){accountNote=ex.Message;}
         catch(InvalidOperationException){accountNote="请检查登录状态，或先解除已有的档案关联。";}
         catch(Exception){accountNote="操作未完成，请检查本机凭据存储、服务与授权状态。";}
         finally
@@ -42,11 +43,34 @@ partial class Shell
         }
     }
 
+    async Task ReceiveWechat(DesktopAccount owner,Task<string?> pending)
+    {
+        await Task.Yield();
+        var code=await pending;
+        if(!waitingWechat || owner.Callback!=pending || closing)return;
+        waitingWechat=false;
+        if(code==null)
+        {
+            owner.CancelWechat();
+            accountNote="授权已超时，请重新发起微信登录。";
+            if(page=="设置" && settingsArea==SettingsArea.Account)Render();
+            return;
+        }
+        await AccountAction(a=>a.FinishWechat(code,rememberWechat),"微信授权完成");
+    }
+
     void AccountPage()
     {
         SettingsHeading("GamePilot 账号");
         if(accountNote!="")body.Children.Add(Text(accountNote,14,sub));
         if(accountBusy)return;
+        var user=account?.Current;
+        var profile=account?.Profile;
+        if(preview && previewProfile)
+        {
+            user=new("player","player",Guid.Empty,false,false);
+            profile=new(3,"山海之间",null,"林间车手","平稳减速与出弯加速");
+        }
         if(!preview && DesktopAccount.Origin.IsLoopback && account==null && accountNote=="")
         {
             Dispatcher.InvokeAsync(()=>{if(page=="设置" && settingsArea==SettingsArea.Account && account==null)
@@ -57,23 +81,27 @@ partial class Shell
         body.Children.Add(form);
         if(waitingWechat)
         {
-            var code=Input(form,"微信授权后，请输入浏览器显示的 8 位确认码",8);
+            var code=Input(form,"等待微信返回 · 未自动完成可输入 8 位确认码",8);
+            remember.IsChecked=rememberWechat;
+            remember.Checked+=(_,_)=>rememberWechat=true;
+            remember.Unchecked+=(_,_)=>rememberWechat=false;
             if(account?.SignedIn!=true)form.Children.Add(remember);
             form.Children.Add(ActionBtn("完成授权",()=>{
                 waitingWechat=false;
                 _=AccountAction(a=>a.FinishWechat(code.Text,remember.IsChecked==true),"微信授权完成");
             },true));
-            form.Children.Add(ActionBtn("取消",()=>{waitingWechat=false;Render();}));
+            form.Children.Add(ActionBtn("取消",()=>{waitingWechat=false;account?.CancelWechat();Render();}));
             return;
         }
-        if(account?.SignedIn==true)
+        if(user?.Subject!=null)
         {
-            Setting(account.Current!.Name!,"仅限当前会话。退出后仍保留本机关联。",ActionBtn("退出登录",()=>
+            Setting(user.Name!,"退出后仍保留本机关联。",ActionBtn("退出登录",()=>
                 _=AccountAction(a=>a.Logout(),"已退出登录")));
-            body.Children.Add(ActionBtn("刷新会话",()=>_=AccountAction(a=>a.Refresh(),"已更新会话状态")));
-            if(account.Current.Kind!="player")return;
+            body.Children.Add(ActionBtn("刷新资料与会话",()=>_=AccountAction(a=>a.Refresh(),"已检查资料与会话")));
+            if(user.Kind!="player")return;
+            if(profile!=null)ProfileCenter(profile,user.Name!);
             SettingsHeading("本地驾驶档案");
-            if(account.Driver is string id)
+            if(account?.Driver is string id)
             {
                 var driver=drivers.Drivers.FirstOrDefault(d=>d.Id==id);
                 Setting(driver?.Name??"原档案已移除","解除关联会保留全部比赛记录。",ActionBtn("解除关联",()=>
@@ -87,7 +115,7 @@ partial class Shell
                 var list=drivers.Drivers.ToList();
                 if(list.Count>0)
                 {
-                    var select=Selection(body,"仅用于本机筛选，不改变比赛归属，不上传档案",list.Select(d=>d.Name),0);
+                    var select=Selection(body,"关联只用于本机筛选，上传需在个人资料中选择",list.Select(d=>d.Name),0);
                     body.Children.Add(ActionBtn("关联所选档案",()=>{
                         if(select.SelectedIndex>=0)_=AccountAction(a=>a.Link(list[select.SelectedIndex].Id),"已关联本地档案");
                     },true));
@@ -123,8 +151,11 @@ partial class Shell
             Setting("微信","首次使用请先登录并绑定，按微信提示确认。",ActionBtn(account.SignedIn?"绑定微信":"微信登录",()=>
                 _=AccountAction(async a=>{
                     var uri=await a.BeginWechat();
-                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});
+                    try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
+                    catch{a.CancelWechat();throw;}
+                    rememberWechat=remember.IsChecked==true;
                     waitingWechat=true;
+                    if(a.Callback is {} pending)_=ReceiveWechat(a,pending);
                 })));
         else body.Children.Add(Text("微信登录  ·  当前服务未启用或尚未连接",14,sub));
     }

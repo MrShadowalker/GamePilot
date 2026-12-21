@@ -77,6 +77,8 @@ Launcher 独立编译共享的 InstallState，先判断试启动是否完成，�
 
 ## Analytics 本机联调
 
+[决策 020](decisions/020-player-profile.md) 引入共享 PlayerProfile 数据契约。桌面负责裁剪头像与本地档案映射，服务端按会话账号 UUID 对 gp_identity.profiles 执行带修订号的条件写入。资料独立于 Analytics，不进入统计逻辑备份。微信回调仍在 HTTPS 服务端完成身份交换，浏览器通过临时回环地址把一次性确认码交回桌面，原客户端另持证明。
+
 [决策 019](decisions/019-native-account.md) 将桌面账号入口与驾驶中心解耦。桌面按服务地址隔离 Windows DPAPI 存储，以账号 UUID 查询本地档案 ID。服务端独占微信应用密钥，使用一次性授权状态和桌面证明签发同类会话。消息由 PostgreSQL 事务发件箱驱动，独立工作线程领取限时租约，发信过程不持有数据库事务。
 
 [决策 018](decisions/018-web-identity.md) 将邮箱凭证、浏览器会话和设备授权分开。浏览器使用服务端会话与 HttpOnly Cookie，邮件验证在写入账号之前完成。重置密码在同一事务中消费凭证并撤销旧会话和设备。默认只写本地测试邮件。独立的[阿里云配置](aliyun.md)使用私网 RDS、域名验证及 STARTTLS，禁止 Basic 登录和本机归档命令。

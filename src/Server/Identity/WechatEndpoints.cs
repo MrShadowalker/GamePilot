@@ -19,13 +19,14 @@ internal sealed partial class AccountAccess
     {
         if(Deployment.Cloud && DatabaseTools.Env("GP_WECHAT_APP_ID") is {Length:>0} id)
             wechat=new(id,Deployment.Required("GP_WECHAT_SECRET"),Deployment.Origin,provider,TimeProvider.System);
-        app.MapPost("/api/auth/wechat/start",async (HttpContext c,bool bind)=>{
+        app.MapPost("/api/auth/wechat/start",async (HttpContext c,bool bind,int? port)=>{
             if(wechat==null)return Results.NotFound();
             using var limit=requests.AttemptAcquire();
             if(!limit.IsAcquired)return Results.StatusCode(429);
             var user=await CurrentAsync(c);
             if(bind ? user?.Kind!="player" : user!=null)return Results.Unauthorized();
-            var challenge=wechat.Start((Guid?)c.Items["subject"]);
+            if(port!=null && port is <49152 or >65535)return Results.BadRequest();
+            var challenge=wechat.Start((Guid?)c.Items["subject"],port??0);
             return challenge==null?Results.StatusCode(429):Results.Ok(challenge);
         });
         app.MapGet("/api/auth/wechat/callback",async (HttpContext c,string state,string code)=>{
@@ -35,6 +36,7 @@ internal sealed partial class AccountAccess
                 var grant=await wechat.Exchange(state,code,c.RequestAborted);
                 if(grant==null)return Results.BadRequest();
                 var purpose=grant.Owner==null?"登录":"绑定";
+                if(grant.ReturnPage is string html)return Results.Content(html,"text/html; charset=utf-8");
                 return Results.Text($"GamePilot 微信{purpose}确认码为 {grant.Code}。请在发起操作的桌面客户端输入，2 分钟内有效。切勿转发，非本人发起请关闭此页。");
             }
             catch(Exception){return Results.StatusCode(502);}

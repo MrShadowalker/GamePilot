@@ -1,4 +1,5 @@
 using System.Net;
+using GamePilot.Core.Activity;
 using System.Reflection;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -11,7 +12,7 @@ namespace GamePilot;
 internal sealed class DesktopAccount : IDisposable
 {
     internal record User(string? Name,string? Kind,Guid? Subject,bool Wechat,bool Linked);
-    record Challenge(string Url,string Proof);
+    record Challenge(string Url,string Proof,string? Route);
     record Vault(string? Session,Dictionary<Guid,string> Links);
     const string Cookie="__Host-gp";
     internal static readonly Uri Origin=ReadOrigin();
@@ -66,7 +67,9 @@ internal sealed class DesktopAccount : IDisposable
     {
         var status=await client.GetFromJsonAsync<User>("api/auth/status")??throw new InvalidDataException();
         if(status.Subject==null && vault.Session!=null)Save(vault with{Session=null});
+        if(Current?.Subject!=status.Subject)Profile=null;
         Current=status;
+        if(Current?.Kind=="player" && Current.Subject!=null)await PullProfile();
     }
 
     public async Task Login(string loginId,string password,bool remember)
@@ -100,21 +103,59 @@ internal sealed class DesktopAccount : IDisposable
         Save(vault with{Links=links});
     }
 
+    public PlayerProfile? Profile {get;private set;}
+    public async Task PullProfile()
+    {
+        Profile=await client.GetFromJsonAsync<PlayerProfile>("api/me/profile")??throw new InvalidDataException();
+    }
+
+    public async Task<bool> PushProfile(PlayerProfile draft)
+    {
+        using var response=await client.PostAsJsonAsync("api/me/profile",draft);
+        if(response.StatusCode==HttpStatusCode.Conflict)
+        {
+            await PullProfile();
+            return false;
+        }
+        response.EnsureSuccessStatusCode();
+        Profile=await response.Content.ReadFromJsonAsync<PlayerProfile>()??throw new InvalidDataException();
+        return true;
+    }
+
+    WechatReturn? listener;
+    public Task<string?>? Callback {get;private set;}
+    public void CancelWechat()
+    {
+        listener?.Dispose();
+        listener=null;
+        Callback=null;
+        proof=null;
+    }
+
     public async Task<Uri> BeginWechat()
     {
-        using var response=await client.PostAsync("api/auth/wechat/start?bind="+(SignedIn?"true":"false"),null);
-        response.EnsureSuccessStatusCode();
-        var result=await response.Content.ReadFromJsonAsync<Challenge>()??throw new InvalidDataException();
-        var url=new Uri(result.Url);
-        if(url.Scheme!="https" || url.Host!="open.weixin.qq.com" || !url.IsDefaultPort)throw new InvalidDataException();
-        proof=result.Proof;
-        return url;
+        CancelWechat();
+        try{listener=new();}
+        catch(Exception e) when(e is IOException or System.Net.Sockets.SocketException){}
+        try
+        {
+            var port=listener==null?"":"&port="+listener.Port;
+            using var response=await client.PostAsync("api/auth/wechat/start?bind="+(SignedIn?"true":"false")+port,null);
+            response.EnsureSuccessStatusCode();
+            var result=await response.Content.ReadFromJsonAsync<Challenge>()??throw new InvalidDataException();
+            var url=new Uri(result.Url);
+            if(url.Scheme!="https" || url.Host!="open.weixin.qq.com" || !url.IsDefaultPort)throw new InvalidDataException();
+            proof=result.Proof;
+            if(listener!=null && result.Route!=null)Callback=listener.Receive(result.Route);
+            return url;
+        }
+        catch{CancelWechat();throw;}
     }
 
     public async Task FinishWechat(string code,bool remember)
     {
         var proofKey=proof;
-        proof=null;
+        CancelWechat();
         using var response=await client.PostAsJsonAsync("api/auth/wechat/finish",new{proofKey,code});
         response.EnsureSuccessStatusCode();
         if(SignedIn)await Refresh();else await Accept(remember);
@@ -130,7 +171,8 @@ internal sealed class DesktopAccount : IDisposable
     public async Task Logout()
     {
         Current=null;
-        proof=null;
+        Profile=null;
+        CancelWechat();
         try
         {
             using var response=await client.PostAsync("api/auth/logout",null);
@@ -142,5 +184,5 @@ internal sealed class DesktopAccount : IDisposable
             if(vault.Session!=null)Save(vault with{Session=null});
         }
     }
-    public void Dispose()=>client.Dispose();
+    public void Dispose(){CancelWechat();client.Dispose();}
 }
