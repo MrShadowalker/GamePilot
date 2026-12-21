@@ -1,5 +1,6 @@
 # 产品与工程讨论索引
 
+- [016 · 账号、设备、HTTPS 和物理轮换](016-identity-recovery.md) · 凭据隔离、撤销、恢复后隔离和日志连续性
 - [015 · 本机权限与恢复策略](015-local-operations.md) · 双凭据、角色分离、定时轮换和时间点恢复
 - [014 · PostgreSQL 服务端存储](014-postgresql.md) · 本机迁移、并发、备份及恢复验证
 - [013 · 本机上报与运营看板](013-analytics-server.md) · SDK、Server 和 Console 已本地联调，选型见 014

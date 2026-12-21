@@ -28,6 +28,9 @@ internal static class DatabaseTools
         await AccessPolicy.RequireAsync(db,args[0] is "backup" or "schedule" ? "gp_backup":"gp_owner");
         switch(args)
         {
+            case ["account", ..]:
+                await Accounts.ManageAsync(db,args);
+                break;
             case ["schedule", ..]:
                 await BackupSchedule.RunAsync(db,config,args);
                 break;

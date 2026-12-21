@@ -77,11 +77,11 @@ Launcher 独立编译共享的 InstallState，先判断试启动是否完成，�
 
 ## Analytics 本机联调
 
-[本机认证与恢复策略](decisions/015-local-operations.md) 将 Console 的只读凭据、SDK 的上报凭据和数据库角色分开。HTTP 进程持有运行角色。迁移、逻辑备份调度和物理备份分别在独立进程执行。逻辑归档按数据库轮换，物理恢复在新目录重放连续 WAL。桌面程序不启动维护服务。
+[身份与恢复决策](decisions/016-identity-recovery.md) 将 Console 运营账号、玩家账号、设备上报令牌和数据库角色分开。Kestrel 仅监听回环 HTTPS。运行进程持有 gp_runtime，按请求验证身份。PostgreSQL 的 gp_identity 独立于 gamepilot 日汇总表。逻辑归档只导出 gamepilot。物理恢复后校验时间线，审核身份后方可启用。迁移、逻辑备份调度和物理备份分别在独立进程执行。逻辑归档按数据库轮换，物理恢复在新目录重放连续 WAL。桌面程序不启动维护服务。
 
 ```text
 src/Desktop               调试入口、空闲检查、显式授权
-  └─ src/Core/Analytics   事件约束、内存会话、回环 HTTP 客户端
+  └─ src/Core/Analytics   事件约束、内存会话、回环 HTTPS 客户端
            ↓ POST
 src/Server                协议验证、修订检查、存储与汇总
   └─ Storage              IUsageRepository
@@ -94,4 +94,4 @@ tests/Analytics           临时服务与接口集成测试
 
 SDK 和服务端共享 Protocol.cs 的纯数据契约，Server 以链接源文件方式编译，避免引入桌面游戏库、插件和驱动依赖。服务端同源托管看板的构建产物，桌面客户端不托管进程。联调客户端仅持有本次主动授权后产生的日汇总，不读取旧统计文件。服务端根据来源隔离样本，以事务处理修订，由 PostgreSQL 的 Overview.sql 或 SQLite 的 Insights 按窗口去重。开发端口和本机保留规则见[联调说明](analytics.md)。
 
-[决策 014](decisions/014-postgresql.md) 选定 PostgreSQL。主键和条件更新在数据库事务内处理并发修订。一次查询返回同一快照的周期、趋势、功能与版本数据。结构升级由独立命令执行，HTTP 进程只校验结构历史。迁移和逻辑备份不依赖桌面进程，操作步骤见[恢复手册](postgresql.md)。
+[决策 014](decisions/014-postgresql.md) 选定 PostgreSQL。主键和条件更新在数据库事务内处理并发修订。一次查询返回同一快照的周期、趋势、功能与版本数据。结构升级由独立命令执行，HTTPS 进程校验结构历史和身份时间线。迁移和逻辑备份不依赖桌面进程，操作步骤见[恢复手册](postgresql.md)。

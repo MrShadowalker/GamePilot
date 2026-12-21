@@ -4,11 +4,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 var today=DateOnly.FromDateTime(DateTime.UtcNow);
-var client=new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false }) {
-    BaseAddress=new Uri("http://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(5) };
+var client=new HttpClient(LocalTls.Handler()) {
+    BaseAddress=new Uri("https://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(5) };
 client.DefaultRequestHeaders.Add("X-GamePilot-Local","1");
 client.DefaultRequestHeaders.Authorization=new("Bearer",Environment.GetEnvironmentVariable("GP_INGEST_KEY"));
-using var reader=new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false }) { BaseAddress=client.BaseAddress };
+using var reader=new HttpClient(LocalTls.Handler()) { BaseAddress=client.BaseAddress };
 reader.DefaultRequestHeaders.Authorization=new("Basic",Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes(
     "viewer:"+Environment.GetEnvironmentVariable("GP_VIEW_KEY"))));
 if(args.SequenceEqual(new[]{"--demo"}))
@@ -74,7 +74,7 @@ async Task Expect(object input,HttpStatusCode code,string? result=null)
     Check(res.StatusCode==code && (result==null || (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result").GetString()==result),
         result??code.ToString());
 }
-using(var anonymous=new HttpClient(new HttpClientHandler { UseProxy=false }) { BaseAddress=client.BaseAddress })
+using(var anonymous=new HttpClient(LocalTls.Handler()) { BaseAddress=client.BaseAddress })
 {
     Check((await anonymous.GetAsync("/")).StatusCode==HttpStatusCode.Unauthorized,"console requires login");
     Check((await anonymous.GetAsync("api/v1/lab/overview?days=7")).StatusCode==HttpStatusCode.Unauthorized,"anonymous read denied");

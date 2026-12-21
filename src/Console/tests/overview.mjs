@@ -3,15 +3,15 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { readFileSync,writeFileSync } from 'node:fs'
 import {pathToFileURL} from 'node:url'
-const browser=await chromium.launch({channel:process.env.GP_BROWSER||'chrome',headless:true})
+const browser=await chromium.launch({channel:process.env.GP_BROWSER||'chrome',headless:true,args:['--ignore-certificate-errors-spki-list='+process.env.GP_TEST_SPKI]})
 try {
-  const page=await browser.newPage({httpCredentials:{username:'viewer',password:process.env.GP_VIEW_KEY,origin:'http://127.0.0.1:5187'},viewport:{width:1440,height:1050}})
+  const page=await browser.newPage({httpCredentials:{username:'viewer',password:process.env.GP_VIEW_KEY,origin:'https://127.0.0.1:5187'},viewport:{width:1440,height:1050}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   page.setDefaultTimeout(5000)
   page.on('response',r=>{if(r.status()===404)errors.push('missing: '+r.url())})
-  await page.goto('http://127.0.0.1:5187/')
+  await page.goto('https://127.0.0.1:5187/')
   const shoot=async name=>page.screenshot({path:resolve(process.argv[2],name+'.png'),fullPage:true})
   await page.locator('.cards').waitFor()
   assert.equal(await page.locator('tbody tr').count(),8)
@@ -46,9 +46,11 @@ try {
   const reports={}
   for(const days of [7,30]){
     const get=async q=>{
-      const res=await page.request.get('http://127.0.0.1:5187/api/v1/demo/overview?'+q)
-      assert.ok(res.ok())
-      reports[q]=await res.json()
+      reports[q]=await page.evaluate(async query=>{
+        const res=await fetch('/api/v1/demo/overview?'+query)
+        if(!res.ok) throw new Error('Report unavailable')
+        return res.json()
+      },q)
     }
     const q='days='+days
     await get(q)

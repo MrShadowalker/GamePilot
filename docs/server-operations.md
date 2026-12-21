@@ -7,17 +7,9 @@ npm --prefix src/Console ci
 ./tests/Analytics/postgres.ps1 -PgBin $bin -Browser -Timed
 ```
 
-## HTTP 身份
+## HTTPS 与用户身份
 
-- 使用密码管理器分别生成两个独立随机值，每个为 32 字节编码成 64 个十六进制字符。限当前进程注入。未设置、格式不正确或两个值相同时 Server 拒绝启动。
-- 服务端终端使用下面的命令。调试客户端终端只输入相同的 GP_INGEST_KEY。不要将数据库口令、查看凭据或上报密钥打包进客户端，勿通过 URL 或持久环境变量传递。
-- 浏览器通过 Basic 登录，用户名 viewer，密码是 GP_VIEW_KEY。SDK 向 lab 或 demo 的 days 接口发送 Bearer 上报密钥。查看端不能写入，上报端不能读看板。只有 GET /api/health 无需凭据。
-- 本机 HTTP 没有 TLS。只用于可信单用户调试，勿开放外部访问。可使用独立隐私窗口并在完成后关闭所有相关窗口。更换密钥需重启 Server 并更新相应客户端配置。
-
-```powershell
-$env:GP_VIEW_KEY = Read-Host 'Viewer key' -MaskInput
-$env:GP_INGEST_KEY = Read-Host 'Ingest key' -MaskInput
-```
+服务端强制回环 HTTPS。先按下文建库和迁移，再参阅[证书、用户及设备手册](identity.md)。逻辑备份不含账号或设备授权，物理备份包含整个实例。
 
 ## 数据库权限
 
@@ -35,8 +27,8 @@ CREATE DATABASE gp_dev OWNER gp_owner ENCODING 'UTF8';
 
 | 角色 | 用途 | 权限边界 |
 |---|---|---|
-| gp_owner | migrate、import-sqlite、restore | 独立数据库所有者，无管理员和复制权限 |
-| gp_runtime | HTTP 服务 | 读结构和快照、插入、更新指定列、调用过期清理函数 |
+| gp_owner | migrate、import-sqlite、restore、account | 独立数据库所有者，无管理员和复制权限 |
+| gp_runtime | HTTPS 服务 | 读结构和快照、插入、更新指定列、调用过期清理函数 |
 | gp_backup | backup、schedule | 读取迁移历史和快照，无业务写入权限 |
 | gp_physical | pg_basebackup | 专用复制账号，能读取整个实例，禁止交给 API |
 
@@ -83,6 +75,22 @@ $copy = 'D:\gp-lab\replay-01'
 ```
 
 4. 等待就绪。确认日志显示达到目标，查询 pg_is_in_recovery() 返回 false，检查目标前后的业务标记及看板。若目标无法达到，检查连续归档，使用新目录重试。不要放宽目标或切换线上连接。演练完成后执行 `& "$bin/pg_ctl.exe" -D $copy -m fast -w stop`，仅关闭副本。
-5. 逻辑轮换不会删除基线和 WAL。仅在后续基线经恢复验证且旧恢复窗口结束后，按最早保留基线及时间线依赖人工审查清理。未配置云端、自动故障切换、异地副本或物理归档自动淘汰。
+5. 物理恢复会产生新时间线。若需在副本上启动 Server，应先按[恢复隔离](identity.md)使旧凭据失效。新时间线需单独制定归档计划。勿复用原库的 WAL 目录。
+
+## 物理基线和 WAL 自动轮换
+
+仅用于本机 Windows x64、PostgreSQL 17、时间线 1、16 MiB WAL、无外部表空间的专用集群。为单个实例准备独占本地目录，wal 子目录须为 basic_archive 实际写入位置。bases 子目录由脚本管理，勿放手工备份或链接。限制写入权限，轮换期间不要并行恢复或执行其他清理。以下命令以 gp_physical 凭据运行，不注册系统任务。
+
+```powershell
+$vault = 'D:\gp-lab'
+$env:GP_PHYSICAL_PASSWORD = Read-Host 'Replication password' -MaskInput
+try {
+  ./tools/postgres/rotate.ps1 -PgBin $bin -Root $vault -Port 5432 -Keep 3 -Minutes 1440 -Cycles 0
+} finally { Remove-Item Env:GP_PHYSICAL_PASSWORD }
+```
+
+默认执行一次。Cycles 为 0 时持续运行，每轮完成后等待指定分钟数。加 -CheckOnly 可以只验证已有链。异常会停止进程，需要监控退出及可用空间。运行前确认保留份数能覆盖期望时间窗口，手工连续执行也会推动淘汰。
+
+每轮先生成 pending 基线，再验证各份清单、集群标识、时间线、各段头部及从最老起点至最新基线结束位置的 pg_waldump 结果。发现缺段、混库、异常目录或未完成归档时停止淘汰。只移除超出保留份数的受管基线及其起点至最早保留基线起点之前的完整 WAL 段。保留至少两份，窗口外的历史文件、首次接管前的日志、失败的 pending 目录和其他文件需另行审查。此检查不能代替定期恢复演练。
 
 参考 [PostgreSQL 连续归档](https://www.postgresql.org/docs/17/continuous-archiving.html)、[basic_archive](https://www.postgresql.org/docs/17/basic-archive.html) 和 [HTTP 认证](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Authentication)。

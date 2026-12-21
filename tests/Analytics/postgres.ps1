@@ -10,7 +10,7 @@ $cluster="$work/data"
 $archive="$work/check.dump"
 $passwordFile="$work/setup.tmp"
 $sqlite="$work/local/analytics.sqlite"
-$base='http://127.0.0.1:5187/api'
+$base='/api'
 $probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,5187)
 try{$probe.Start()}finally{$probe.Stop()}
 $probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
@@ -32,11 +32,15 @@ function Read-Sql([string]$Sql){
     return $answer
 }
 function Use-Server([scriptblock]$Action){
+    if($env:GP_STORAGE -eq 'postgres' -and $provisioned.Add($env:GP_PG_DATABASE)){
+        Set-TestAccount create viewer $env:GP_VIEW_KEY viewer
+        Set-TestAccount create player $playerPassword player
+    }
     $spec=[Diagnostics.ProcessStartInfo]::new($Dotnet,('"{0}" --test-host' -f $server))
     if($env:GP_STORAGE -eq 'postgres'){
         $spec.Environment['GP_PG_USER']='gp_runtime'
         $spec.Environment['GP_PG_PASSWORD']=$roles.gp_runtime
-        $spec.Environment.Remove('PGPASSWORD') | Out-Null
+        foreach($name in 'GP_VIEW_KEY','GP_INGEST_KEY','PGPASSWORD'){[void]$spec.Environment.Remove($name)}
     }
     $spec.WorkingDirectory=$work.FullName
     $spec.UseShellExecute=$false
@@ -46,8 +50,12 @@ function Use-Server([scriptblock]$Action){
     try{
         for($i=0;$i -lt 75;$i++){
             if($proc.HasExited){throw 'Server exited before readiness'}
-            try{$ready=Invoke-RestMethod "$base/health" -NoProxy -TimeoutSec 1}catch{Start-Sleep -Milliseconds 100;continue}
+            try{$ready=Invoke-LocalApi "$base/health" | ConvertFrom-Json}catch{Start-Sleep -Milliseconds 100;continue}
             if($ready.storage -ne $env:GP_STORAGE){throw 'Unexpected storage'}
+            if($env:GP_STORAGE -eq 'postgres' -and !$devices.ContainsKey($env:GP_PG_DATABASE)){
+                $devices[$env:GP_PG_DATABASE]=New-Device $player 'desktop'
+            }
+            if($env:GP_STORAGE -eq 'postgres'){$env:GP_INGEST_KEY=$devices[$env:GP_PG_DATABASE].token}
             & $Action
             return
         }
@@ -61,8 +69,8 @@ $cases='lab/overview?days=7','lab/overview?days=30','demo/overview?days=7','demo
 $baseline=@{}
 function Test-Dashboards([switch]$Record){
     foreach($case in $cases){
-        $reply=Invoke-WebRequest "$base/v1/$case" -NoProxy -Headers $viewer
-        $tree=[System.Text.Json.Nodes.JsonNode]::Parse([string]$reply.Content)
+        $reply=Invoke-LocalApi "$base/v1/$case" $viewer.Authorization
+        $tree=[System.Text.Json.Nodes.JsonNode]::Parse([string]$reply)
         if($Record){$baseline[$case]=$tree}
         else{Assert-Result ([System.Text.Json.Nodes.JsonNode]::DeepEquals($tree,$baseline[$case])) $case}
     }
@@ -76,6 +84,13 @@ $stopped=$false
 try{
     foreach($key in $previous.Keys){Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue}
     . "$PSScriptRoot/credentials.ps1"
+    $tlsFolder=$work.FullName
+    . "$PSScriptRoot/https.ps1"
+    . "$PSScriptRoot/accounts.ps1"
+    $provisioned=[Collections.Generic.HashSet[string]]::new()
+    $devices=@{}
+    $playerPassword=New-TestSecret
+    $player=Get-Basic player $playerPassword
     $env:GP_STORAGE='sqlite'
     foreach($project in 'src/Server','tests/Analytics'){
         & $Dotnet build "$root/$project" -c Release -v:q
@@ -140,6 +155,7 @@ basic_archive.archive_directory = '$walPath'
     Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gamepilot.snapshots','DELETE,TRUNCATE') AND NOT has_schema_privilege('gp_runtime','gamepilot','CREATE') AND NOT has_any_column_privilege('gp_backup','gamepilot.snapshots','UPDATE,INSERT') AND NOT has_database_privilege('gp_physical',current_database(),'CONNECT')") -eq 't') 'restricted database roles'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
     Use-Server {
+        Test-Accounts
         & $Dotnet $test --test
         if($LASTEXITCODE){throw 'PostgreSQL API failed'}
     }
@@ -151,7 +167,7 @@ basic_archive.archive_directory = '$walPath'
         Assert-Result ((Read-Sql "SELECT count(*) || '/' || max(revision) FROM gamepilot.snapshots") -eq '5/24') 'unique latest revision'
     }
     Use-Server {
-        Assert-Result ((Invoke-RestMethod "$base/v1/lab/overview?days=7" -NoProxy -Headers $viewer).snapshots -eq 5) 'PostgreSQL persistence'
+        Assert-Result ((Invoke-LocalApi "$base/v1/lab/overview?days=7" $viewer.Authorization | ConvertFrom-Json).snapshots -eq 5) 'PostgreSQL persistence'
     }
     $env:GP_PG_DATABASE='gp_import'
     Invoke-DbTool @('migrate')
@@ -190,6 +206,7 @@ basic_archive.archive_directory = '$walPath'
     Invoke-DbTool @('restore',"$work/broken.dump") -Fail
     Assert-Result ((Read-Sql "SELECT count(*) FROM pg_namespace WHERE nspname='gamepilot'") -eq 0) 'checksum checked before restore'
     Invoke-DbTool @('restore',$archive)
+    Assert-Result ((Read-Sql 'SELECT count(*) FROM gp_identity.accounts') -eq 0) 'analytics restore excludes credentials'
     Use-Server {Test-Dashboards}
     $env:GP_PG_DATABASE='gp_import'
     Read-Sql "DELETE FROM gamepilot.snapshots WHERE source='demo'; UPDATE gamepilot.snapshots SET payload='{}' WHERE source='lab'" | Out-Null
@@ -222,9 +239,10 @@ basic_archive.archive_directory = '$walPath'
         if($null -eq $previous[$key]){Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue}
         else{[Environment]::SetEnvironmentVariable($key,$previous[$key])}
     }
+    if($https){Close-TestTls}
     if($started -and !$stopped){throw 'Check isolated PostgreSQL shutdown'}
     if($stopped -and $work.Name -match '^pg-check-[a-f0-9]{32}$' -and !(Test-Path "$work/replay/postmaster.pid")){
-        foreach($name in 'data','physical','replay','wal'){
+        foreach($name in 'data','physical','replay','wal','bases'){
             $expected=Join-Path $root "artifacts/$($work.Name)/$name"
             if((Test-Path -LiteralPath $expected) -and (Resolve-Path -LiteralPath $expected).Path -eq $expected){
                 Remove-Item -LiteralPath $expected -Recurse -Force

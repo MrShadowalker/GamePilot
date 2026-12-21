@@ -24,7 +24,7 @@ function Start-LocalTestHost {
     for($i=0;$i -lt 60;$i++){
         if($proc.HasExited){throw 'Test host failed. Check port 5187.'}
         try{
-            $health=Invoke-RestMethod http://127.0.0.1:5187/api/health -TimeoutSec 2 -NoProxy
+            $health=Invoke-LocalApi '/api/health' | ConvertFrom-Json
             if($health.service -eq 'GamePilot.Server' -and $health.storage -eq 'sqlite' -and !$proc.HasExited){return $proc}
         }catch{}
         Start-Sleep -Milliseconds 100
@@ -38,6 +38,8 @@ $oldView=$env:GP_VIEW_KEY
 $oldIngest=$env:GP_INGEST_KEY
 try{
     . "$PSScriptRoot/credentials.ps1"
+    $tlsFolder=$folder.FullName
+    . "$PSScriptRoot/https.ps1"
 $hostProcess=Start-LocalTestHost
 try{
     if($Browser){
@@ -55,7 +57,7 @@ try{
 }
 $hostProcess=Start-LocalTestHost
 try{
-    $report=Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/lab/overview?days=7' -NoProxy -Headers $viewer
+    $report=Invoke-LocalApi '/api/v1/lab/overview?days=7' $viewer.Authorization | ConvertFrom-Json
     if($report.snapshots -ne 4){throw 'Persistence check failed'}
     Write-Output 'PASS persisted across restart'
 }finally{
@@ -63,6 +65,7 @@ try{
     if(!$hostProcess.WaitForExit(5000)){throw 'Test host did not exit'}
 }
 }finally{
+    if($https){Close-TestTls}
     $env:GP_VIEW_KEY=$oldView
     $env:GP_INGEST_KEY=$oldIngest
 }

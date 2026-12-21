@@ -2,7 +2,7 @@
 
 仅供单用户 Windows 开发机使用。服务与看板同源，只使用 IPv4 回环地址。除健康检查外，所有请求均要求[本机认证](server-operations.md)。勿开放端口、反向代理、映射公网或放入真实用户数据。桌面默认启动不发送，原有本地统计不受影响。
 
-服务端选用 [PostgreSQL](postgresql.md)。以下快速验证使用独立 SQLite 基线，日常联调未指定 GP_STORAGE 时保留 SQLite 行为。两种存储共用同一套 HTTP 接口。
+服务端选用 [PostgreSQL](postgresql.md)。以下快速验证使用独立 SQLite 基线，日常联调未指定 GP_STORAGE 时保留 SQLite 行为。两种存储共用同一套 HTTPS 统计接口。
 
 ## 快速验证
 
@@ -14,18 +14,18 @@ npm --prefix src/Console ci
 ./tests/Analytics/check.ps1 -Browser
 ```
 
-两次运行各自使用 artifacts 下的独立数据库，结束时自动关闭测试服务。第二次会构建前端、生成模拟日快照、通过实际 HTTP 写入，再使用无头浏览器验证。截图和独立的 GamePilot-Console.html 位于 artifacts/analytics-preview，可离线切换周期和版本。离线副本只包含 demo 汇总。
+两次运行各自使用 artifacts 下的独立数据库，结束时自动关闭测试服务。第二次会构建前端、生成模拟日快照、通过实际 HTTPS 写入，再使用无头浏览器验证。截图和独立的 GamePilot-Console.html 位于 artifacts/analytics-preview，可离线切换周期和版本。离线副本只包含 demo 汇总。
 
 ## 交互运行
 
-先按照[凭据配置](server-operations.md)在服务端终端注入 GP_VIEW_KEY、GP_INGEST_KEY。自动化测试会自行生成临时值。使用 PostgreSQL 时用 gp_runtime 启动服务。
+按[身份手册](identity.md)配置 HTTPS。PostgreSQL 用 gp_owner 完成迁移和账号创建，再以 gp_runtime 启动。SQLite 兼容环境使用独立临时凭据。自动化测试会自行生成证书及凭据。
 
 ```powershell
 npm --prefix src/Console run build
 dotnet run --project src/Server -c Release
 ```
 
-在只配置相同 GP_INGEST_KEY 的另一个终端执行 `dotnet run --project tests/Analytics -c Release -- --demo`，打开 [本机看板](http://127.0.0.1:5187/)，以 viewer 和 GP_VIEW_KEY 登录。同一日重复生成使用稳定键。SQLite 模式的服务端数据库在 src/Server/local/analytics.sqlite。用 Ctrl+C 结束服务。前端产物在 src/Server/wwwroot，不进入桌面发布包。
+在完成[设备授权](identity.md)并配置证书信任的客户端终端执行 `dotnet run --project tests/Analytics -c Release -- --demo`，打开 [本机看板](https://127.0.0.1:5187/)，使用运营账号登录。同一日重复生成使用稳定键。SQLite 模式的服务端数据库在 src/Server/local/analytics.sqlite。用 Ctrl+C 结束服务。前端产物在 src/Server/wwwroot，不进入桌面发布包。
 
 只在隔离的开发环境联调桌面端。启动开发构建时附加 `--analytics-lab`，在设置的隐私页开启本地统计，再单独开启开发联调。完成新操作后选择立即同步，或等待一分钟的空闲检查。游戏、采集和维护期间延后。看板切换至本机联调并刷新。请勿为了联调中断正在运行的游戏或采集。联调不会从 SQLite 补传历史。关闭联调清空待发数据，已接收的记录继续按服务端保留规则处理。
 

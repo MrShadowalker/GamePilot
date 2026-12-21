@@ -4,9 +4,7 @@ namespace GamePilot.Core.Analytics;
 // Local development only. No endpoint override, system proxy, redirects or ambient credentials.
 public sealed class LoopbackEndpoint(bool demo=false) : IUsageEndpoint
 {
-    static readonly HttpClient Client=new(new HttpClientHandler {
-        UseProxy=false,AllowAutoRedirect=false,UseCookies=false
-    }) { BaseAddress=new Uri("http://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(4) };
+    static readonly HttpClient Client=new(LocalTls.Handler()) { BaseAddress=new Uri("https://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(4) };
 
     public async Task SubmitAsync(int schema,Guid installation,Version version,UsageDay snapshot,long revision,CancellationToken cancellation)
     {
