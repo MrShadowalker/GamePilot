@@ -128,4 +128,4 @@ GamePilot 原创代码和随附文档采用 [MIT 许可证](LICENSE)。分发时
 
 ### 本机开发工具
 
-[GamePilot Server 与 Console](docs/analytics.md) 提供 Analytics 回环联调、模拟数据、玩家账号中心、玩家管理和运营看板。它们独立于桌面客户端，默认不启动。已完成[登录注册与会话管理](docs/identity.md)本机验证，并提供[阿里云离线预检](docs/aliyun.md)。尚未部署云端。参阅 [PostgreSQL 迁移、备份和恢复手册](docs/postgresql.md)及[HTTPS、账号与设备授权](docs/identity.md)及[自动轮换和时间点恢复](docs/server-operations.md)。
+[GamePilot Server 与 Console](docs/analytics.md) 提供 Analytics 回环联调、模拟数据、玩家账号中心、玩家管理和运营看板。它们独立于桌面客户端，默认不启动。已完成[登录注册与会话管理](docs/identity.md)本机验证，并提供[阿里云离线预检](docs/aliyun.md)。开发分支可从「设置 → 账号」登录、管理本地档案关联并选择记住会话。[微信与邮件投递](docs/decisions/019-native-account.md)使用本地模拟验证，微信默认关闭。尚未部署云端。参阅 [PostgreSQL 迁移、备份和恢复手册](docs/postgresql.md)及[HTTPS、账号与设备授权](docs/identity.md)及[自动轮换和时间点恢复](docs/server-operations.md)。

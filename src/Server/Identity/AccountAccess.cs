@@ -11,7 +11,7 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0 });
     readonly SemaphoreSlim hashing=new(3,3);
     readonly string dummy=Accounts.Hasher.HashPassword("unknown",Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
-    public void Dispose(){attempts.Dispose();hashing.Dispose();}
+    public void Dispose(){provider.Dispose();attempts.Dispose();hashing.Dispose();}
 
     public async Task<bool> AllowAsync(HttpContext context)
     {
@@ -35,8 +35,8 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         }
         bool management=r.Path.StartsWithSegments("/api/admin");
         bool shell=r.Path=="/" || r.Path=="/index.html" || r.Path.StartsWithSegments("/assets");
-        if((shell || r.Path=="/api/auth/status") && r.Method is "GET" or "HEAD") return true;
-        if(r.Path.Value is "/api/auth/login" or "/api/auth/email" or "/api/auth/complete" or "/api/auth/logout" && HttpMethods.IsPost(r.Method))
+        if((shell || r.Path=="/api/auth/wechat/callback" || r.Path=="/api/auth/status") && r.Method is "GET" or "HEAD") return true;
+        if(r.Path.Value is "/api/auth/login" or "/api/auth/email" or "/api/auth/complete" or "/api/auth/logout" or "/api/auth/wechat/start" or "/api/auth/wechat/finish" && HttpMethods.IsPost(r.Method))
             return r.Headers["X-GamePilot-Local"]=="1" || Deny(context,403);
         bool personal=r.Path.StartsWithSegments("/api/me");
         if(!HttpMethods.IsGet(r.Method) && !HttpMethods.IsHead(r.Method) &&

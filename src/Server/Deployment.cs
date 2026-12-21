@@ -54,8 +54,11 @@ internal static class Deployment
            !cert.MatchesHostname(DnsName("GP_PUBLIC_HOST")) || !string.IsNullOrEmpty(DatabaseTools.Env("GP_MAIL_DIR")))
             throw new InvalidDataException("Invalid runtime profile");
         _=DatabaseTools.Config();
+        if(!Path.IsPathFullyQualified(Required("GP_MAIL_KEY_DIR"))) throw new InvalidDataException();
         var from=Required("GP_SMTP_FROM");
         if(new MailAddress(from).Address!=from) throw new InvalidDataException();
         _=Required("GP_SMTP_PASSWORD");
+        if(!string.IsNullOrEmpty(DatabaseTools.Env("GP_WECHAT_APP_ID")))
+            _=Required("GP_WECHAT_SECRET");
     }
 }

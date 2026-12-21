@@ -27,20 +27,22 @@ internal sealed partial class AccountAccess
             UPDATE gp_identity.sessions s SET seen=now() FROM gp_identity.accounts a
             WHERE s.digest=$1 AND a.name=s.account AND a.enabled AND a.generation=s.generation
               AND s.seen>now()-interval '30 minutes' AND s.expires>now()
-            RETURNING a.name,a.kind,a.generation,s.id
+            RETURNING a.name,a.kind,a.generation,s.id,a.subject
             """);
         cmd.Parameters.AddWithValue(digest);
         await using var rows=await cmd.ExecuteReaderAsync(c.RequestAborted);
         if(!await rows.ReadAsync(c.RequestAborted))return null;
         c.Items["session"]=rows.GetGuid(3);
+        c.Items["subject"]=rows.GetGuid(4);
         return new(rows.GetString(0),rows.GetString(1),rows.GetInt64(2));
     }
 
     void MapWebIdentity(WebApplication app)
     {
+        MapWechat(app);
         app.MapGet("/api/auth/status",async (HttpContext c)=>{
             var current=await CurrentAsync(c);
-            return Results.Ok(new {name=current?.Name,kind=current?.Kind});
+            return Results.Ok(new {name=current?.Name,kind=current?.Kind,subject=c.Items["subject"],wechat=wechat!=null,linked=current!=null && await LinkedAsync(current.Name)});
         });
         app.MapPost("/api/auth/login",LoginAsync);
         app.MapPost("/api/auth/email",EmailAsync);
@@ -105,6 +107,13 @@ internal sealed partial class AccountAccess
                     (name,hash,generation)=(rows.GetString(0),rows.GetString(1),rows.GetInt64(2));
             if(Accounts.Hasher.VerifyHashedPassword(name,hash,input.Password)==PasswordVerificationResult.Failed || name=="")
                 return Results.Unauthorized();
+            return await IssueSessionAsync(con,name,generation,c);
+        }
+        finally{hashing.Release();}
+    }
+
+    static async Task<IResult> IssueSessionAsync(NpgsqlConnection con,string name,long generation,HttpContext c)
+    {
             var secret=RandomNumberGenerator.GetBytes(32);
             await using var tx=await con.BeginTransactionAsync(c.RequestAborted);
             await using var insert=new NpgsqlCommand("""
@@ -127,8 +136,6 @@ internal sealed partial class AccountAccess
             await tx.CommitAsync(c.RequestAborted);
             c.Response.Cookies.Append(Cookie,Convert.ToHexString(secret),CookieSettings);
             return Results.NoContent();
-        }
-        finally{hashing.Release();}
     }
 
     async Task<IResult> EmailAsync(EmailRequest input,MailDelivery mail,HttpContext c)
@@ -140,12 +147,22 @@ internal sealed partial class AccountAccess
            !MailAddress.TryCreate(email,out var address) || address.Address!=email ||
            !address.Host.Contains('.') || email.Any(ch=>ch<'!' || ch>'~'))return Results.BadRequest();
         var secret=RandomNumberGenerator.GetBytes(32);
-        await using var cmd=db.CreateCommand("SELECT gp_identity.challenge($1,$2,$3)");
+        await using var con=await db.OpenConnectionAsync(c.RequestAborted);
+        await using var tx=await con.BeginTransactionAsync(c.RequestAborted);
+        await using var cmd=new NpgsqlCommand("SELECT gp_identity.challenge($1,$2,$3)",con,tx);
         cmd.Parameters.AddWithValue(email);
         cmd.Parameters.AddWithValue(input.Purpose);
         cmd.Parameters.AddWithValue(SHA256.HashData(secret));
         if(await cmd.ExecuteScalarAsync(c.RequestAborted) is true)
-            mail.Enqueue(address,input.Purpose,Convert.ToHexString(secret));
+        {
+            await using var enqueue=new NpgsqlCommand("INSERT INTO gp_identity.outbox(id,digest,payload) VALUES ($1,$2,$3)",con,tx);
+            enqueue.Parameters.AddWithValue(Guid.NewGuid());
+            enqueue.Parameters.AddWithValue(SHA256.HashData(secret));
+            enqueue.Parameters.AddWithValue(mail.Protect(address.Address,input.Purpose,Convert.ToHexString(secret)));
+            await enqueue.ExecuteNonQueryAsync(c.RequestAborted);
+        }
+        await tx.CommitAsync(c.RequestAborted);
+        mail.Signal();
         return Results.Accepted();
     }
 

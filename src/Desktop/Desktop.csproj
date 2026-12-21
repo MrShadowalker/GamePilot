@@ -5,6 +5,7 @@
   <TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><ApplicationIcon>pilot.ico</ApplicationIcon><ImplicitUsings>disable</ImplicitUsings>
  </PropertyGroup>
  <ItemGroup>
+ <AssemblyMetadata Include="AccountOrigin" Value="$(GamePilotAccountOrigin)" Condition="'$(GamePilotAccountOrigin)' != ''" />
  <ProjectReference Include="../Core/Core.csproj"/>
  <EmbeddedResource Include="Brand/mark.svg" LogicalName="GamePilot.mark.svg" />
 

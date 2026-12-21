@@ -71,6 +71,7 @@ try
         await AccessPolicy.RequireAsync(db,"gp_runtime");
         await Schema.CheckAsync(db);
         await Accounts.CheckTimelineAsync(db);
+        app.Services.GetRequiredService<MailDelivery>().Attach(db,certificate);
         access=new AccountAccess(db);
         app.Lifetime.ApplicationStopped.Register(access.Dispose);
         access.Map(app);

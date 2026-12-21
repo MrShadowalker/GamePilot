@@ -42,7 +42,7 @@ function Use-Server([scriptblock]$Action){
         $spec.Environment['GP_PG_PASSWORD']=$roles.gp_runtime
         foreach($name in 'GP_VIEW_KEY','GP_INGEST_KEY','PGPASSWORD'){[void]$spec.Environment.Remove($name)}
     }
-    $spec.Environment['GP_MAIL_DIR']="$work/mail"
+    $spec.Environment['GP_MAIL_DIR']=if($mailBlocked){"$work/unavailable"}else{"$work/mail"}
     $spec.Environment['GP_PROFILE']='local'
     $spec.WorkingDirectory=$work.FullName
     $spec.UseShellExecute=$false
@@ -156,14 +156,50 @@ basic_archive.archive_directory = '$walPath'
     Invoke-DbTool @('migrate')
     Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gamepilot.snapshots','DELETE,TRUNCATE') AND NOT has_schema_privilege('gp_runtime','gamepilot','CREATE') AND NOT has_any_column_privilege('gp_backup','gamepilot.snapshots','UPDATE,INSERT') AND NOT has_database_privilege('gp_physical',current_database(),'CONNECT')") -eq 't') 'restricted database roles'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
+    & $Dotnet build "$root/tests/DesktopIdentity" -c Release -v:q
+    if($LASTEXITCODE){throw 'Desktop identity build failed'}
+    Set-Content "$work/unavailable" 'blocked'
+    $mailBlocked=$true
     Use-Server {
         Test-Accounts
+        $oldPlayer=$env:GP_TEST_PLAYER
+        try {
+            $env:GP_TEST_PLAYER=$playerPassword
+            & $Dotnet "$root/tests/DesktopIdentity/bin/Release/net8.0-windows/DesktopIdentity.dll" "$work/test-vault"
+            if($LASTEXITCODE){throw 'Native account test failed'}
+        } finally {$env:GP_TEST_PLAYER=$oldPlayer}
+        $null=Invoke-LocalApi '/api/auth/email' $null POST @{email='retry@example.invalid';purpose='verify'} 202
+        for($i=0;$i -lt 40;$i++){
+            $pending=Read-Sql "SELECT count(*) FROM gp_identity.outbox WHERE status='pending' AND attempts>=1 AND payload IS NOT NULL"
+            if($pending -eq 1){break}
+            Start-Sleep -Milliseconds 150
+        }
+        Assert-Result ($pending -eq 1) 'outbox retains failed delivery'
         . "$PSScriptRoot/expiry.ps1"
         & $Dotnet $test --test
         if($LASTEXITCODE){throw 'PostgreSQL API failed'}
     }
+    $mailBlocked=$false
+    Read-Sql @"
+        INSERT INTO gp_identity.challenges(email,purpose,digest,issued)
+            VALUES ('queue-expired@example.invalid','verify',sha256('expired'::bytea),now()-interval '20 minutes'),
+                   ('limit@example.invalid','verify',sha256('limit'::bytea),now());
+        INSERT INTO gp_identity.outbox(id,digest,payload,attempts)
+            VALUES (gen_random_uuid(),sha256('expired'::bytea),'test',1),
+                   (gen_random_uuid(),sha256('limit'::bytea),'test',6);
+        INSERT INTO gp_identity.wechat(account,identity_hash) VALUES ('second',sha256('fixture'::bytea));
+        UPDATE gp_identity.accounts SET generation=generation+1 WHERE name='second';
+"@ | Out-Null
+    Assert-Result ((Read-Sql "SELECT count(*) FROM gp_identity.wechat WHERE account='second'") -eq 0) 'account rotation revokes social binding'
     Read-Sql "INSERT INTO gamepilot.snapshots SELECT source,day-31,installation,revision,version,eligible,attempted,succeeded,failed,payload FROM gamepilot.snapshots LIMIT 1" | Out-Null
     Use-Server {
+        for($i=0;$i -lt 80;$i++){
+            $sent=Read-Sql "SELECT count(*) FROM gp_identity.outbox WHERE status='sent' AND attempts>=2 AND payload IS NULL"
+            if($sent -eq 1){break}
+            Start-Sleep -Milliseconds 200
+        }
+        Assert-Result ($sent -eq 1 -and @(Get-ChildItem "$work/mail/*.mail").Count -eq 1) 'mail retry after restart and payload removal'
+        Assert-Result ((Read-Sql "SELECT count(DISTINCT status) FROM gp_identity.outbox WHERE status IN ('obsolete','failed') AND payload IS NULL") -eq 2) 'expired and exhausted mail retired'
         Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.snapshots') -eq 4) 'expired snapshot pruned'
         & $Dotnet $test --race
         if($LASTEXITCODE){throw 'Concurrent API failed'}

@@ -44,7 +44,7 @@ try{
     $ca=$req.CreateSelfSigned([datetimeoffset]::UtcNow.AddMinutes(-1),[datetimeoffset]::UtcNow.AddDays(1))
     [IO.File]::WriteAllText("$folder/test.crt",$ca.ExportCertificatePem())
     $config=@{
-        GP_PROFILE='aliyun';GP_PUBLIC_HOST='portal.example.invalid';GP_STORAGE='postgres'
+        GP_PROFILE='aliyun';GP_PUBLIC_HOST='portal.example.invalid';GP_STORAGE='postgres';GP_MAIL_KEY_DIR="$folder/keys"
         GP_PG_CA="$folder/test.crt";GP_PG_HOST='offline-fixture.rds.aliyuncs.com';GP_PG_PORT='5432'
         GP_PG_DATABASE='gp_demo';GP_PG_USER='gp_runtime';GP_PG_PASSWORD=$password;GP_RECOVERY_ID='fixture01'
         GP_TLS_PASSWORD=$password;GP_TLS_PFX=$pfx;GP_SMTP_FROM='demo@example.invalid';GP_SMTP_PASSWORD=$password
@@ -57,6 +57,8 @@ try{
     Test-Profile GP_PUBLIC_HOST other.example.invalid
     Test-Profile GP_STORAGE sqlite
     Test-Profile GP_SMTP_PASSWORD ''
+    Test-Profile GP_MAIL_KEY_DIR relative
+    Test-Profile GP_WECHAT_APP_ID fixture
     Test-Profile GP_RECOVERY_ID 'x'
     Test-Profile GP_MAIL_DIR "$folder/mail"
 }finally{

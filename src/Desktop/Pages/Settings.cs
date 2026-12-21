@@ -1,11 +1,12 @@
 namespace GamePilot;
 partial class Shell
 {
-    enum SettingsArea { General, Appearance, Games, Storage, Privacy, Updates }
+    enum SettingsArea { General, Account, Appearance, Games, Storage, Privacy, Updates }
     SettingsArea settingsArea;
     static readonly (SettingsArea Area,string Name,string Icon)[] SettingsSections =
     [
         (SettingsArea.General,"常规","\uE713"),
+        (SettingsArea.Account,"账号","\uE77B"),
         (SettingsArea.Appearance,"外观","\uE790"),
         (SettingsArea.Games,"游戏与插件","\uE7FC"),
         (SettingsArea.Storage,"数据与存储","\uE7B8"),
@@ -29,8 +30,9 @@ partial class Shell
         {
             bool active = area==settingsArea;
             var label=Row();
-            label.Children.Add(Glyph(icon,active ? lime : sub,15));
-            Append(label,Text(name,14,active ? lime : fg,active),7);
+            bool compact=ActualWidth<1100 && name.Length>=4;
+            if(!compact)label.Children.Add(Glyph(icon,active ? lime : sub,15));
+            Append(label,Text(name,14,active ? lime : fg,active),compact?0:7);
             if (area==SettingsArea.Updates && release!=null) Append(label,Text("●",9,lime),4);
             var tab=Button(label,()=>OpenSettings(area),active ? "#293229" : side,2,43);
             System.Windows.Automation.AutomationProperties.SetName(tab,name+(active ? "，当前分类" : ""));
@@ -42,6 +44,7 @@ partial class Shell
         body.Children.Add(tabs);
         switch(settingsArea)
         {
+            case SettingsArea.Account: AccountPage(); break;
             case SettingsArea.General:
                 SettingsHeading("窗口与后台");
                 Setting("关闭窗口时",prefs.Tray ? "保留在系统托盘，游戏识别和已启动的采集可继续运行。" : "退出程序，同时停止托管的采集。",

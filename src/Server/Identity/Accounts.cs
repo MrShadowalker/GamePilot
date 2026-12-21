@@ -30,6 +30,8 @@ internal static class Accounts
         cmd.CommandText="""
             DELETE FROM gp_identity.sessions;
             DELETE FROM gp_identity.challenges;
+            DELETE FROM gp_identity.wechat;
+            DELETE FROM gp_identity.outbox;
             UPDATE gp_identity.accounts SET enabled=false,password_hash='',generation=generation+1;
             UPDATE gp_identity.devices SET revoked=now() WHERE revoked IS NULL;
             """;

@@ -32,6 +32,8 @@ npm --prefix src/Console ci
 | GP_PG_CA | RDS CA 证书 PEM 绝对路径，首张证书需为有效 CA |
 | GP_PG_DATABASE、GP_PG_USER、GP_PG_PASSWORD | 独立 gp_ 前缀库，运行账号 gp_runtime，独立密码 |
 | GP_RECOVERY_ID | 每个独立数据库环境的恢复标记，8 至 48 位小写字母、数字、下划线或短横线 |
+| GP_MAIL_KEY_DIR | 私有持久化目录，服务账号独占读写，示例使用 systemd StateDirectory。证书轮换前应先排空队列并验证密钥解密 |
+| GP_WECHAT_APP_ID、GP_WECHAT_SECRET | 可选，默认留空。网站应用通过审核后才配置，回调地址使用同一 HTTPS 域名下的 /api/auth/wechat/callback。反向代理及监控不要记录查询串 |
 | GP_SMTP_FROM、GP_SMTP_PASSWORD | 已核验的杭州邮件推送发信地址及 SMTP 专用密码 |
 
 敏感值不应写入 Git、镜像或命令行。样例仅列键名，运行时通过受限配置文件或密钥服务注入。服务进程只使用运行角色，维护凭据分开保管。云配置禁止本地邮件文件目录。杭州站点使用 smtpdm.aliyun.com 的 80 端口并强制 STARTTLS，协商失败时不降级明文。外部联调前核实发信域名、DNS、退信与额度。参考[阿里云发信端点](https://help.aliyun.com/zh/direct-mail/smtp-endpoints)。
@@ -41,4 +43,4 @@ npm --prefix src/Console ci
 1. 复核 ECS 系统支持周期、内存、磁盘、地域和 VPC。优先选择同地域同 VPC 的独立测试库，白名单仅允许必要私网来源。确认私网域名匹配 RDS 证书，使用 VerifyFull。域名后缀本身不能证明地址是私网。参考[私网连接](https://help.aliyun.com/zh/rds/apsaradb-rds-for-postgresql/how-do-i-connect-to-an-apsaradb-rds-instance)与[证书校验](https://help.aliyun.com/zh/rds/apsaradb-rds-for-postgresql/connect-to-an-apsaradb-rds-for-postgresql-instance-over-ssl-connections)。
 2. 不要在 RDS 上执行本地集群的 roles.sql。用独立 gp_owner 作为库所有者，gp_runtime 为普通登录。维护终端配置同一 RDS、CA 和恢复标记，以所有者执行 migrate 和 account。确认角色成员、public schema 和建函数权限符合服务检查。若 RDS 限制导致不兼容，停止联调并记录差异，不向应用授予管理员权限。
 3. 云配置仅提供迁移与账号维护。备份、日志留存和恢复在托管侧安排。不要对托管实例运行本地物理轮换。正常重启与托管故障切换沿用原恢复标记。由历史备份恢复的库必须先隔离、更换标记，再以所有者执行 account quarantine-recovery，核对旧授权全部失效后按需重设账号。复用旧标记会使恢复隔离失效。
-4. 先用限制访问的测试域名和合成账号检查真实收件、链接域名、登录、权限、退出和回滚。上云前另行安排监控、可持久化邮件队列、管理员二次验证、证书续期和可撤销的客户端联网授权。未完成这些验收时不开放公众注册。
+4. 先用限制访问的测试域名和合成账号检查真实收件、链接域名、登录、权限、退出和回滚。上云前另行安排监控、投递告警和密钥恢复演练、管理员二次验证、证书续期和可撤销的客户端联网授权。未完成这些验收时不开放公众注册。
