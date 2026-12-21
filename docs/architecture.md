@@ -77,6 +77,8 @@ Launcher 独立编译共享的 InstallState，先判断试启动是否完成，�
 
 ## Analytics 本机联调
 
+[本机认证与恢复策略](decisions/015-local-operations.md) 将 Console 的只读凭据、SDK 的上报凭据和数据库角色分开。HTTP 进程持有运行角色。迁移、逻辑备份调度和物理备份分别在独立进程执行。逻辑归档按数据库轮换，物理恢复在新目录重放连续 WAL。桌面程序不启动维护服务。
+
 ```text
 src/Desktop               调试入口、空闲检查、显式授权
   └─ src/Core/Analytics   事件约束、内存会话、回环 HTTP 客户端

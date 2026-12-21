@@ -128,4 +128,4 @@ GamePilot 原创代码和随附文档采用 [MIT 许可证](LICENSE)。分发时
 
 ### 本机开发工具
 
-[GamePilot Server 与 Console](docs/analytics.md) 提供 Analytics 回环联调、模拟数据和运营看板。它们独立于桌面客户端，默认不启动。当前仅支持本机开发验证，未部署云端。参阅 [PostgreSQL 迁移、备份和恢复手册](docs/postgresql.md)。
+[GamePilot Server 与 Console](docs/analytics.md) 提供 Analytics 回环联调、模拟数据和运营看板。它们独立于桌面客户端，默认不启动。当前仅支持本机开发验证，未部署云端。参阅 [PostgreSQL 迁移、备份和恢复手册](docs/postgresql.md)及[认证、定时备份和时间点恢复](docs/server-operations.md)。

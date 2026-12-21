@@ -25,14 +25,20 @@ internal static class DatabaseTools
     {
         var config=Config();
         await using var db=NpgsqlDataSource.Create(config.ConnectionString);
+        await AccessPolicy.RequireAsync(db,args[0] is "backup" or "schedule" ? "gp_backup":"gp_owner");
         switch(args)
         {
+            case ["schedule", ..]:
+                await BackupSchedule.RunAsync(db,config,args);
+                break;
             case ["migrate"]:
                 await Schema.CheckAsync(db,true);
+                await AccessPolicy.GrantAsync(db);
                 Console.WriteLine($"Schema v{Schema.Version} ready");
                 break;
             case ["restore",var archive]:
                 await Archives.RestoreAsync(db,config,archive);
+                await AccessPolicy.GrantAsync(db);
                 break;
             case ["backup",var path]:
                 await Schema.CheckAsync(db);

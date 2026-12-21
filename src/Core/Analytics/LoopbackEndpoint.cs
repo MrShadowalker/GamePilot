@@ -12,6 +12,9 @@ public sealed class LoopbackEndpoint(bool demo=false) : IUsageEndpoint
     {
         using var request=new HttpRequestMessage(HttpMethod.Post,demo?"api/v1/demo/days":"api/v1/lab/days");
         request.Headers.Add("X-GamePilot-Local","1");
+        var key=Environment.GetEnvironmentVariable("GP_INGEST_KEY");
+        if(key is not { Length:64 } || !key.All(char.IsAsciiHexDigit)) throw new InvalidOperationException("Missing local ingest key");
+        request.Headers.Authorization=new("Bearer",key);
         request.Content=JsonContent.Create(new UsageUpload(schema,installation,version.ToString(),snapshot,revision));
         using var response=await Client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancellation);
         response.EnsureSuccessStatusCode();

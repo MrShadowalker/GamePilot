@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser)
+param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser,[switch]$Timed)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $bin=(Resolve-Path $PgBin).Path
@@ -20,17 +20,24 @@ function Assert-Result($Value,$Label){
     Write-Host "PASS $Label"
 }
 function Invoke-DbTool([string[]]$Arguments,[switch]$Fail){
+    $env:GP_PG_USER=if($Arguments[0] -in 'backup','schedule'){'gp_backup'}else{'gp_owner'}
+    $env:GP_PG_PASSWORD=$roles[$env:GP_PG_USER]
     $message=& $Dotnet $server @Arguments 2>&1
     if(($LASTEXITCODE -ne 0) -ne $Fail.IsPresent){throw "Unexpected exit from $($Arguments[0]): $message"}
     if($Fail){Write-Host "PASS rejected $($Arguments[0])"}else{Write-Host $message}
 }
 function Read-Sql([string]$Sql){
-    $answer=& "$bin/psql.exe" -X -h 127.0.0.1 -p $port -U gp_owner -d $env:GP_PG_DATABASE -v ON_ERROR_STOP=1 -At -c $Sql
+    $answer=& "$bin/psql.exe" -X -h 127.0.0.1 -p $port -U gp_admin -d $env:GP_PG_DATABASE -v ON_ERROR_STOP=1 -At -c $Sql
     if($LASTEXITCODE){throw 'psql failure'}
     return $answer
 }
 function Use-Server([scriptblock]$Action){
     $spec=[Diagnostics.ProcessStartInfo]::new($Dotnet,('"{0}" --test-host' -f $server))
+    if($env:GP_STORAGE -eq 'postgres'){
+        $spec.Environment['GP_PG_USER']='gp_runtime'
+        $spec.Environment['GP_PG_PASSWORD']=$roles.gp_runtime
+        $spec.Environment.Remove('PGPASSWORD') | Out-Null
+    }
     $spec.WorkingDirectory=$work.FullName
     $spec.UseShellExecute=$false
     $spec.CreateNoWindow=$true
@@ -54,20 +61,21 @@ $cases='lab/overview?days=7','lab/overview?days=30','demo/overview?days=7','demo
 $baseline=@{}
 function Test-Dashboards([switch]$Record){
     foreach($case in $cases){
-        $reply=Invoke-WebRequest "$base/v1/$case" -NoProxy
+        $reply=Invoke-WebRequest "$base/v1/$case" -NoProxy -Headers $viewer
         $tree=[System.Text.Json.Nodes.JsonNode]::Parse([string]$reply.Content)
         if($Record){$baseline[$case]=$tree}
         else{Assert-Result ([System.Text.Json.Nodes.JsonNode]::DeepEquals($tree,$baseline[$case])) $case}
     }
 }
 $previous=@{}
-foreach($key in 'GP_STORAGE','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
+foreach($key in 'GP_PHYSICAL_PASSWORD','GP_STORAGE','GP_VIEW_KEY','GP_INGEST_KEY','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
     $previous[$key]=[Environment]::GetEnvironmentVariable($key)
 }
 $started=$false
 $stopped=$false
 try{
     foreach($key in $previous.Keys){Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue}
+    . "$PSScriptRoot/credentials.ps1"
     $env:GP_STORAGE='sqlite'
     foreach($project in 'src/Server','tests/Analytics'){
         & $Dotnet build "$root/$project" -c Release -v:q
@@ -80,6 +88,11 @@ try{
         if($LASTEXITCODE){throw 'Demo failed'}
         Test-Dashboards -Record
     }
+    $savedKey=$env:GP_VIEW_KEY
+    $env:GP_VIEW_KEY=$env:GP_INGEST_KEY
+    $null=& $Dotnet $server --test-host 2>&1
+    Assert-Result ($LASTEXITCODE -eq 1) 'same credentials rejected'
+    $env:GP_VIEW_KEY=$savedKey
     $before=(Get-FileHash $sqlite).Hash
     $env:GP_PG_BIN=$bin
     $env:GP_PG_USER='gp_owner'
@@ -88,9 +101,16 @@ try{
     $env:PGPASSWORD=$env:GP_PG_PASSWORD
     $env:GP_STORAGE='postgres'
     Set-Content -LiteralPath $passwordFile -Value $env:GP_PG_PASSWORD -Encoding ascii
-    & "$bin/initdb.exe" -D $cluster -U gp_owner --locale=C --encoding=UTF8 --auth=scram-sha-256 "--pwfile=$passwordFile" --no-instructions | Out-Null
+    & "$bin/initdb.exe" -D $cluster -U gp_admin --locale=C --encoding=UTF8 --auth=scram-sha-256 "--pwfile=$passwordFile" --no-instructions | Out-Null
     if($LASTEXITCODE){throw 'initdb failed'}
     Remove-Item -LiteralPath $passwordFile
+    $wal=New-Item -ItemType Directory -Path "$work/wal"
+    $walPath=$wal.FullName.Replace('\','/').Replace("'","''")
+    Add-Content -LiteralPath "$cluster/postgresql.conf" -Value @"
+archive_mode = on
+archive_library = 'basic_archive'
+basic_archive.archive_directory = '$walPath'
+"@
     # Avoid inheriting PowerShell's redirected pipeline in the background server.
     $spec=[Diagnostics.ProcessStartInfo]::new("$bin/pg_ctl.exe")
     $spec.UseShellExecute=$false
@@ -102,13 +122,22 @@ try{
     $started=$true
     if(!$ctl.WaitForExit(70000) -or $ctl.ExitCode){throw 'pg_ctl start failed'}
     $ctl.Dispose()
+    $roles=@{}
+    $env:GP_PG_DATABASE='postgres'
+    Read-Sql (Get-Content "$root/tools/postgres/roles.sql" -Raw) | Out-Null
+    foreach($role in 'gp_owner','gp_runtime','gp_backup','gp_physical'){
+        $roles[$role]=New-TestSecret
+        "ALTER ROLE $role PASSWORD '$($roles[$role])';" | & "$bin/psql.exe" -X -h 127.0.0.1 -p $port -U gp_admin -d postgres -v ON_ERROR_STOP=1 | Out-Null
+        if($LASTEXITCODE){throw 'Role setup failed'}
+    }
     foreach($name in 'gp_api','gp_import','gp_recovery','gp_conflict'){
-        & "$bin/createdb.exe" -h 127.0.0.1 -p $port -U gp_owner $name
+        & "$bin/createdb.exe" -h 127.0.0.1 -p $port -U gp_admin -O gp_owner $name
         if($LASTEXITCODE){throw 'createdb failed'}
     }
     $env:GP_PG_DATABASE='gp_api'
     Invoke-DbTool @('migrate')
     Invoke-DbTool @('migrate')
+    Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gamepilot.snapshots','DELETE,TRUNCATE') AND NOT has_schema_privilege('gp_runtime','gamepilot','CREATE') AND NOT has_any_column_privilege('gp_backup','gamepilot.snapshots','UPDATE,INSERT') AND NOT has_database_privilege('gp_physical',current_database(),'CONNECT')") -eq 't') 'restricted database roles'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
     Use-Server {
         & $Dotnet $test --test
@@ -122,7 +151,7 @@ try{
         Assert-Result ((Read-Sql "SELECT count(*) || '/' || max(revision) FROM gamepilot.snapshots") -eq '5/24') 'unique latest revision'
     }
     Use-Server {
-        Assert-Result ((Invoke-RestMethod "$base/v1/lab/overview?days=7" -NoProxy).snapshots -eq 5) 'PostgreSQL persistence'
+        Assert-Result ((Invoke-RestMethod "$base/v1/lab/overview?days=7" -NoProxy -Headers $viewer).snapshots -eq 5) 'PostgreSQL persistence'
     }
     $env:GP_PG_DATABASE='gp_import'
     Invoke-DbTool @('migrate')
@@ -133,6 +162,25 @@ try{
     Assert-Result ((Get-FileHash $sqlite).Hash -eq $before) 'SQLite source unchanged'
     Use-Server {Test-Dashboards}
     Invoke-DbTool @('backup',$archive)
+    $scheduled="$work/scheduled"
+    Invoke-DbTool @('schedule',$scheduled,'1','2','1')
+    $oldest=(Get-ChildItem "$scheduled/gp_import/*.dump")[0].FullName
+    Copy-Item $archive "$scheduled/gp_import/manual.dump"
+    if($Timed){Invoke-DbTool @('schedule',$scheduled,'1','2','2')}
+    else{
+        Invoke-DbTool @('schedule',$scheduled,'1','2','1')
+        Invoke-DbTool @('schedule',$scheduled,'1','2','1')
+    }
+    Assert-Result (!(Test-Path $oldest) -and (Test-Path "$scheduled/gp_import/manual.dump") -and
+        @(Get-ChildItem "$scheduled/gp_import/auto-*.dump.json").Count -eq 2) 'rotation retains two pairs and manual backup'
+    $env:GP_PG_USER='gp_runtime'
+    $env:GP_PG_PASSWORD=$roles.gp_runtime
+    $null=& $Dotnet $server migrate 2>&1
+    Assert-Result ($LASTEXITCODE -eq 1) 'runtime cannot migrate'
+    $env:GP_PG_USER='gp_backup'
+    $env:GP_PG_PASSWORD=$roles.gp_backup
+    $null=& $Dotnet $server import-sqlite $sqlite --apply 2>&1
+    Assert-Result ($LASTEXITCODE -eq 1) 'backup cannot import'
     Invoke-DbTool @('backup',$archive) -Fail
     Invoke-DbTool @('restore',$archive) -Fail
     $env:GP_PG_DATABASE='gp_recovery'
@@ -162,6 +210,7 @@ try{
             if($LASTEXITCODE){throw 'Browser check failed'}
         }
     }
+    . "$PSScriptRoot/recovery.ps1"
     Write-Host 'PASS PostgreSQL local integration'
 }finally{
     if(Test-Path -LiteralPath $passwordFile){Remove-Item -LiteralPath $passwordFile}
@@ -174,8 +223,12 @@ try{
         else{[Environment]::SetEnvironmentVariable($key,$previous[$key])}
     }
     if($started -and !$stopped){throw 'Check isolated PostgreSQL shutdown'}
-    if($stopped -and $work.Name -match '^pg-check-[a-f0-9]{32}$' -and
-       (Resolve-Path -LiteralPath $cluster).Path -eq (Join-Path $root "artifacts/$($work.Name)/data")){
-        Remove-Item -LiteralPath $cluster -Recurse -Force
+    if($stopped -and $work.Name -match '^pg-check-[a-f0-9]{32}$' -and !(Test-Path "$work/replay/postmaster.pid")){
+        foreach($name in 'data','physical','replay','wal'){
+            $expected=Join-Path $root "artifacts/$($work.Name)/$name"
+            if((Test-Path -LiteralPath $expected) -and (Resolve-Path -LiteralPath $expected).Path -eq $expected){
+                Remove-Item -LiteralPath $expected -Recurse -Force
+            }
+        }
     }
 }

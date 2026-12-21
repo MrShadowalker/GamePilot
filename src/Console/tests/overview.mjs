@@ -5,7 +5,7 @@ import { readFileSync,writeFileSync } from 'node:fs'
 import {pathToFileURL} from 'node:url'
 const browser=await chromium.launch({channel:process.env.GP_BROWSER||'chrome',headless:true})
 try {
-  const page=await browser.newPage({viewport:{width:1440,height:1050}})
+  const page=await browser.newPage({httpCredentials:{username:'viewer',password:process.env.GP_VIEW_KEY,origin:'http://127.0.0.1:5187'},viewport:{width:1440,height:1050}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})

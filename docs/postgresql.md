@@ -11,14 +11,14 @@ $bin = 'C:\Program Files\PostgreSQL\17\bin'
 ./tests/Analytics/postgres.ps1 -PgBin $bin
 # 可选浏览器验收，另需 Node.js 24、npm 和 Chrome
 npm --prefix src/Console ci
-./tests/Analytics/postgres.ps1 -PgBin $bin -Browser
+./tests/Analytics/postgres.ps1 -PgBin $bin -Browser -Timed
 ```
 
 脚本使用合成数据、随机数据库端口、临时口令和独立目录。结束时关闭测试服务并清理已停机的临时数据目录。日志和演练用归档在 artifacts/pg-check-*。同机请勿并行运行联调脚本。此流程不会给日常联调切库。
 
 ## 准备独立开发库
 
-由本机管理员预先建立空 UTF8 数据库 gp_dev 和专用所有者 gp_owner。使用本机 SCRAM 密码认证，避免使用超级用户运行服务。准备与数据库同主版本的客户端工具。库名须匹配 gp_ 加 1 到 60 个小写字母、数字或下划线。下列变量只设在本次 PowerShell 会话，口令不要写入仓库、命令行参数或日志。
+使用独立开发集群。先按[权限与运维手册](server-operations.md)创建四个角色，再由本机管理员建立空 UTF8 数据库 gp_dev，所有者为 gp_owner。migrate 会撤销当前数据库的 PUBLIC 权限，不可在共享业务库操作。使用本机 SCRAM 密码认证，避免使用超级用户运行服务。准备与数据库同主版本的客户端工具。库名须匹配 gp_ 加 1 到 60 个小写字母、数字或下划线。下列变量只设在本次 PowerShell 会话，口令不要写入仓库、命令行参数或日志。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -47,13 +47,17 @@ dotnet $server import-sqlite $source --dry-run
 dotnet $server import-sqlite $source --apply
 ```
 
-试跑会真实执行写入再回滚。源库以只读方式打开。早于 UTC 今天往前 29 天的行跳过。窗口内校验失败或同修订冲突会回滚整批。重复导入不会增加重复行。启动服务前核对计数，再按[联调说明](analytics.md)构建前端并运行服务。检查 /api/health 的 storage 为 postgres，核对 lab、demo 的 7 天和 30 天窗口以及版本筛选。
+试跑会真实执行写入再回滚。源库以只读方式打开。早于 UTC 今天往前 29 天的行跳过。窗口内校验失败或同修订冲突会回滚整批。重复导入不会增加重复行。启动服务前改用 gp_runtime 并配置两把 HTTP 密钥，核对计数，再按[联调说明](analytics.md)构建前端并运行服务。检查 /api/health 的 storage 为 postgres，核对 lab、demo 的 7 天和 30 天窗口以及版本筛选。
 
 ## 备份和恢复
 
 ```powershell
 $archive = Join-Path $PWD "artifacts/backup-$(Get-Date -Format yyyyMMdd-HHmmss).dump"
+$env:GP_PG_USER = 'gp_backup'
+$env:GP_PG_PASSWORD = Read-Host 'Backup password' -MaskInput
 dotnet $server backup $archive
+$env:GP_PG_USER = 'gp_owner'
+$env:GP_PG_PASSWORD = Read-Host 'Owner password' -MaskInput
 # 预建独立空库，切勿先执行 migrate
 $env:GP_PG_DATABASE = 'gp_recovery'
 dotnet $server restore $archive
@@ -61,5 +65,5 @@ dotnet $server restore $archive
 
 - 保管同名 .dump 和 .dump.json 文件。仅备份 gamepilot schema，不含角色、访问授权、实例参数和桌面文件。使用受限、加密的目录并单独管理到期删除。文件哈希不能验证发布者身份，只恢复可信来源的归档。
 - 恢复要求结构版本匹配。先检查文件摘要和目标库，再用 pg_restore 单事务导入。拒绝带有用户表或自定义 schema 的目标。导入提交后再核对迁移历史、行数和有序全行摘要。任何一步失败都禁止切换。后验检查失败时保留隔离目标排查，重试使用另一个全新空库。
-- 看到 Restore verified 后单独启动恢复库对应的 Server，复核上述看板。服务启动会清理过期行。旧版本归档先用相应程序恢复，再用新版本执行 migrate。切换前保留原库并暂停写入。回退时恢复原服务配置和原库。切换后若已有新写入，先停写、保全新库并核对增量，直接回退会遗漏新数据。
-- 联调结束后关闭专用终端或清除本次会话的 GP_PG_PASSWORD 等变量。此处仅覆盖逻辑备份与手动恢复，尚无自动轮换、跨机容灾或时间点恢复。
+- 看到 Restore verified 后切换到 gp_runtime 再单独启动恢复库对应的 Server，复核上述看板。服务启动会清理过期行。旧版本归档先用相应程序恢复，再用新版本执行 migrate。切换前保留原库并暂停写入。回退时恢复原服务配置和原库。切换后若已有新写入，先停写、保全新库并核对增量，直接回退会遗漏新数据。
+- 联调结束后关闭专用终端或清除本次会话的 GP_PG_PASSWORD 等变量。定时轮换和时间点恢复见[运维手册](server-operations.md)。尚未验证跨机容灾。

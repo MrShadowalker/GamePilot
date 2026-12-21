@@ -34,6 +34,10 @@ function Start-LocalTestHost {
 }
 $probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,5187)
 try{$probe.Start()}finally{$probe.Stop()}
+$oldView=$env:GP_VIEW_KEY
+$oldIngest=$env:GP_INGEST_KEY
+try{
+    . "$PSScriptRoot/credentials.ps1"
 $hostProcess=Start-LocalTestHost
 try{
     if($Browser){
@@ -51,10 +55,14 @@ try{
 }
 $hostProcess=Start-LocalTestHost
 try{
-    $report=Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/lab/overview?days=7' -NoProxy
+    $report=Invoke-RestMethod 'http://127.0.0.1:5187/api/v1/lab/overview?days=7' -NoProxy -Headers $viewer
     if($report.snapshots -ne 4){throw 'Persistence check failed'}
     Write-Output 'PASS persisted across restart'
 }finally{
     $hostProcess.StandardInput.Close()
     if(!$hostProcess.WaitForExit(5000)){throw 'Test host did not exit'}
+}
+}finally{
+    $env:GP_VIEW_KEY=$oldView
+    $env:GP_INGEST_KEY=$oldIngest
 }

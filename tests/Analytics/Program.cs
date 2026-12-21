@@ -7,6 +7,10 @@ var today=DateOnly.FromDateTime(DateTime.UtcNow);
 var client=new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false }) {
     BaseAddress=new Uri("http://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(5) };
 client.DefaultRequestHeaders.Add("X-GamePilot-Local","1");
+client.DefaultRequestHeaders.Authorization=new("Bearer",Environment.GetEnvironmentVariable("GP_INGEST_KEY"));
+using var reader=new HttpClient(new HttpClientHandler { UseProxy=false,AllowAutoRedirect=false }) { BaseAddress=client.BaseAddress };
+reader.DefaultRequestHeaders.Authorization=new("Basic",Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes(
+    "viewer:"+Environment.GetEnvironmentVariable("GP_VIEW_KEY"))));
 if(args.SequenceEqual(new[]{"--demo"}))
 {
     var demo=new LoopbackEndpoint(true);
@@ -62,13 +66,21 @@ void Check(bool ok,string label)
     Console.WriteLine($"PASS {++n} {label}");
 }
 async Task<JsonElement> Read(string query="lab/overview?days=7")=>
-    await client.GetFromJsonAsync<JsonElement>("api/v1/"+query);
+    await reader.GetFromJsonAsync<JsonElement>("api/v1/"+query);
 int Num(JsonElement root,string key)=>root.GetProperty(key).GetInt32();
 async Task Expect(object input,HttpStatusCode code,string? result=null)
 {
     using var res=await client.PostAsJsonAsync("api/v1/lab/days",input);
     Check(res.StatusCode==code && (result==null || (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result").GetString()==result),
         result??code.ToString());
+}
+using(var anonymous=new HttpClient(new HttpClientHandler { UseProxy=false }) { BaseAddress=client.BaseAddress })
+{
+    Check((await anonymous.GetAsync("/")).StatusCode==HttpStatusCode.Unauthorized,"console requires login");
+    Check((await anonymous.GetAsync("api/v1/lab/overview?days=7")).StatusCode==HttpStatusCode.Unauthorized,"anonymous read denied");
+    Check((await anonymous.PostAsJsonAsync("api/v1/lab/days",new {})).StatusCode==HttpStatusCode.Unauthorized,"anonymous write denied");
+    Check((await client.GetAsync("api/v1/lab/overview?days=7")).StatusCode==HttpStatusCode.Unauthorized,"ingest cannot read");
+    Check((await reader.PostAsJsonAsync("api/v1/lab/days",new {})).StatusCode==HttpStatusCode.Unauthorized,"viewer cannot write");
 }
 Check(Num(await Read(),"snapshots")==0,"isolated lab starts empty");
 string root=Path.Combine(Path.GetTempPath(),"gp-usage-"+Guid.NewGuid().ToString("N"));

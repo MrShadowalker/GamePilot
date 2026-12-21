@@ -78,6 +78,29 @@ internal static class Archives
         finally { File.Delete(temp); File.Delete(temp+".json"); }
     }
 
+    internal static async Task RotateAsync(string folder,string newest,int keep)
+    {
+        var valid=new List<string>();
+        foreach(string path in Directory.EnumerateFiles(folder,"auto-*.dump").OrderDescending(StringComparer.Ordinal))
+        {
+            if(!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),@"^auto-[0-9]{8}T[0-9]{13}Z\.dump$") ||
+               !File.Exists(path+".json") || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint) ||
+               File.GetAttributes(path+".json").HasFlag(FileAttributes.ReparsePoint)) continue;
+            try
+            {
+                var m=JsonSerializer.Deserialize<Manifest>(await File.ReadAllTextAsync(path+".json"));
+                if(m is { Format:1 } && m.Schema==Schema.Version && m.Sha256==await DigestAsync(path)) valid.Add(path);
+            }
+            catch(JsonException) { /* Preserve damaged metadata for inspection. */ }
+        }
+        if(valid.FirstOrDefault()!=newest) throw new InvalidDataException("Verify newest archive before pruning");
+        foreach(string path in valid.Skip(keep))
+        {
+            File.Delete(path);
+            File.Delete(path+".json");
+        }
+    }
+
     public static async Task RestoreAsync(NpgsqlDataSource db,NpgsqlConnectionStringBuilder cfg,string path)
     {
         path=Path.GetFullPath(path);

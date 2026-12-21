@@ -25,8 +25,7 @@ internal sealed class PostgresRepository(NpgsqlDataSource db) : IUsageRepository
         try
         {
             if(pruned==today.DayNumber) return;
-            await using var cmd=db.CreateCommand("DELETE FROM gamepilot.snapshots WHERE day<$1");
-            cmd.Parameters.AddWithValue(today.AddDays(-29));
+            await using var cmd=db.CreateCommand("SELECT gamepilot.prune_expired()");
             await cmd.ExecuteNonQueryAsync(token);
             pruned=today.DayNumber;
         }
