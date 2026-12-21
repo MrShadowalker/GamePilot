@@ -3,6 +3,9 @@
   "Name": "游玩计时",
   "Description": "随游戏自动启停。显示本次识别后的游玩时长和本地时间。",
   "Api": 2,
+  "PlayerOptions": [
+    {"Key":"clock","Title":"时间格式","Choices":["24h","12h"]}
+  ],
   "Scope": "session",
   "Domains": [
     "activity"

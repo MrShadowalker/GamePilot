@@ -1,11 +1,18 @@
 namespace GamePilot.Sdk;
 
 public record Game(string Id, string Name, string Folder, long Bytes, long LastPlayed, bool Running = false, bool Local = false);
-public record Query(int Api, Game[] Games, string? Report = null);
+public record Query(int Api, Game[] Games, string? Report = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlayerContext? Player {get;init;}
+}
 public record Metric(string Label, string Value, double? Fraction = null);
 public record Result(int Api, string Summary, Metric[] Metrics);
 public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null,
-    string[]? Domains = null, string[]? Provides = null, string[]? Requires = null, string[]? Optional = null);
+    string[]? Domains = null, string[]? Provides = null, string[]? Requires = null, string[]? Optional = null)
+{
+    public PlayerOption[]? PlayerOptions {get;init;}
+}
 
 public static class Worker
 {

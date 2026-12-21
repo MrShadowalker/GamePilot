@@ -15,8 +15,10 @@ public sealed class Sessions : IDisposable
         public volatile Result? Latest;
         public volatile bool Waiting;
         public Task Completion { get; }
-        public Job(Plugin p, Game g, SessionBus stream)
+        readonly Players.PlayerAccess access;
+        public Job(Plugin p, Game g, SessionBus stream,Players.PlayerAccess access)
         {
+            this.access=access;
             info = p.Info;
             bus = stream;
             lease = bus.Attach(info.Id);
@@ -43,6 +45,7 @@ public sealed class Sessions : IDisposable
             try
             {
                 ct.ThrowIfCancellationRequested();
+                Plugins.FilterEnvironment(proc.StartInfo);
                 proc.Start();
                 using var forced = new CancellationTokenSource();
                 using var killer = forced.Token.Register(Terminate);
@@ -69,7 +72,7 @@ public sealed class Sessions : IDisposable
                         Signal[] outputs = [];
                         if (info.Api == 2)
                         {
-                            await proc.StandardInput.WriteLineAsync(JsonSerializer.Serialize(batch).AsMemory(), deadline.Token);
+                            await proc.StandardInput.WriteLineAsync(JsonSerializer.Serialize(batch! with{Player=access.Read(info)}).AsMemory(), deadline.Token);
                             var reply = JsonSerializer.Deserialize<Reply>(await lines.Next(deadline.Token)) ?? throw new InvalidDataException();
                             result = reply.Display; outputs = reply.Outputs;
                         }
@@ -123,6 +126,7 @@ public sealed class Sessions : IDisposable
         }
     }
 
+    public Players.PlayerAccess Players {get;}=new();
     readonly Dictionary<(string game, string plugin), Job> jobs = [];
     readonly Dictionary<string, SessionBus> buses = [];
     readonly Dictionary<(string, string), string> blocked = [];
@@ -165,12 +169,13 @@ public sealed class Sessions : IDisposable
         foreach (var id in feeds.Keys.Except(subscribed).ToArray()) { var old = feeds[id]; buses[id].Detach(old.Source.Id, old.Lease); feeds.Remove(id); }
         foreach (var id in buses.Keys.Except(active.Select(g => g.Id)).ToArray()) buses.Remove(id);
         foreach (var (key, pair) in wanted)
-            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game]));
+            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game],Players));
     }
     public void Dispose()
     {
         var pending = jobs.Values.Select(x => x.Completion).ToArray();
         foreach (var j in jobs.Values) j.Dispose();
+        Players.Clear();
         jobs.Clear(); feeds.Clear(); buses.Clear(); blocked.Clear();
         Task.WaitAll(pending, 900);
     }

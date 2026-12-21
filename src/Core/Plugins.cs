@@ -6,6 +6,12 @@ namespace GamePilot.Core;
 public record Plugin(Manifest Info, string Binary);
 public static class Plugins
 {
+    internal static void FilterEnvironment(ProcessStartInfo start)
+    {
+        foreach(var key in start.Environment.Keys.Where(k=>k.StartsWith("GP_",StringComparison.OrdinalIgnoreCase)
+            || k.Equals("PGPASSWORD",StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
+    }
     public static List<Plugin> Discover(string root)
     {
         List<Plugin> list = [];
@@ -28,13 +34,14 @@ public static class Plugins
         }
         return list;
     }
-    public static async Task<Result> Run(Plugin plugin, List<Game> games, string report, CancellationToken token)
+    public static async Task<Result> Run(Plugin plugin, List<Game> games, string report, CancellationToken token, Players.PlayerAccess? access=null)
     {
         if (plugin.Info.Scope == "session") throw new InvalidOperationException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var ct = deadline.Token;
         var query = plugin.Info.Scope == "report" ? new Query(1, [], report) : new Query(1, games.Select(g => g with { Folder = "" }).ToArray());
+        query=query with{Player=access?.Read(plugin.Info)};
         using var proc = new Process
         {
             StartInfo = new(plugin.Binary)
@@ -50,6 +57,7 @@ public static class Plugins
             }
         };
         ct.ThrowIfCancellationRequested();
+        FilterEnvironment(proc.StartInfo);
         proc.Start();
         using var reg = ct.Register(() => { try { proc.Kill(true); } catch { } });
         try

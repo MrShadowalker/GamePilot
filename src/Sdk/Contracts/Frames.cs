@@ -18,6 +18,8 @@ public sealed record Frame(int Version, string GameId, Guid SessionId, string So
     long Sequence, long ElapsedMs, Signal Data);
 public sealed record Snapshot(Frame[] Frames)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlayerContext? Player {get;init;}
     public T? Get<T>(string topic) where T : class =>
         Frames.FirstOrDefault(x => x.Data.Topic == topic)?.Data.Value.Deserialize<T>();
 }

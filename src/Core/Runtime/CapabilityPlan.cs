@@ -11,6 +11,7 @@ public sealed class CapabilityPlan
     public static bool Valid(Manifest m)
     {
         if (m.Api is not (1 or 2) || (m.Api == 2 && m.Scope != "session")) return false;
+        if (!Players.PlayerAccess.Valid(m)) return false;
         if (m.GameIds?.Any(string.IsNullOrWhiteSpace) == true) return false;
         if (m.Api == 1 && (m.Requires?.Length > 0 || m.Optional?.Length > 0 || m.Provides?.Length > 0)) return false;
         var names = (m.Provides ?? []).Concat(m.Requires ?? []).Concat(m.Optional ?? []).ToArray();

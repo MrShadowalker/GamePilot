@@ -212,7 +212,7 @@ partial class Shell : Window
             var report = Path.Combine(prefs.ReportFolder, "runs.json"); reportStamp = LastReport();
             await Task.WhenAll(plugins.Where(p => On(p) && p.Info.Scope != "session").Select(async p =>
             {
-                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct); }
+                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct, sessions.Players); }
                 catch { results[p.Info.Id] = new(1, "读取失败，请检查插件或数据路径", []); }
             }));
         }

@@ -1,8 +1,11 @@
 {
   "Id": "Storage",
   "Name": "游戏空间分析",
-  "Description": "查看 Steam 库容量与占用空间最大的五款游戏。",
+  "Description": "查看 Steam 库容量与占用空间最大的游戏。",
   "Api": 1,
+  "PlayerOptions": [
+    {"Key":"count","Title":"展示游戏数量","Choices":["3","5","10"]}
+  ],
   "Scope": "library",
   "Domains": [
     "library"

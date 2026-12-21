@@ -1,4 +1,5 @@
 using GamePilot.Core.Activity;
+using GamePilot.Core.Players;
 
 namespace GamePilot;
 
@@ -114,7 +115,6 @@ partial class Shell
         form.Children.Add(feedback);
         form.Children.Add(Gap(14));
         var busy=false;
-        FrameworkElement comparison=detail;
         var save=ActionBtn("保存并同步",SaveDraft,true);
         form.Children.Add(save);
         dialog.Closing+=(_,e)=>{if(busy)e.Cancel=true;};
@@ -129,30 +129,23 @@ partial class Shell
             form.IsEnabled=false;
             try
             {
-                if(await owner.PushProfile(draft))
+                var saved=await PlayerSync.Commit(source,draft,
+                    async candidate=>await owner.PushProfile(candidate)?owner.Profile:null,
+                    ()=>Task.FromResult(owner.Profile!),PlayerMerge.Profile,
+                    (key,mine,other)=>ChooseProfile(dialog,key,mine,other));
+                if(saved==null)
                 {
-                    busy=false;
-                    dialog.Close();
-                    accountNote="个人资料已同步";
+                    feedback.Text="已取消合并，草稿仍在本窗口内。";
                     Render();
                     return;
                 }
-                source=owner.Profile!;
-                var conflict=Row();
-                conflict.Children.Add(AvatarView(source.Avatar));
-                var latest=Text($"其他设备已更新至修订 {source.Revision}\n{source.Nickname} · {Snapshot(source)}",13,sub);
-                latest.MaxWidth=300;
-                latest.TextWrapping=TextWrapping.Wrap;
-                Append(conflict,latest);
-                var index=form.Children.IndexOf(comparison);
-                form.Children.RemoveAt(index);
-                form.Children.Insert(index,conflict);
-                comparison=conflict;
-                feedback.Text="已保留你的草稿。再次保存会按所选范围覆盖最新资料，关闭窗口可使用服务端版本。";
+                busy=false;
+                dialog.Close();
+                accountNote=saved.Revision>source.Revision+1?"已合并其他设备的修改并同步":"个人资料已同步";
                 Render();
             }
             catch(System.Net.Http.HttpRequestException ex) when(ex.StatusCode==System.Net.HttpStatusCode.Unauthorized)
-            {feedback.Text="会话已过期，请关闭窗口并重新登录。";}
+            {sessions.Players.Clear();feedback.Text="会话已过期，请关闭窗口并重新登录。";}
             catch(Exception){feedback.Text="同步未确认，草稿仍在本窗口内。请检查连接后重试。";}
             finally{busy=false;form.IsEnabled=true;}
         }

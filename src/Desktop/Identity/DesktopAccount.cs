@@ -1,5 +1,5 @@
 using System.Net;
-using GamePilot.Core.Activity;
+using GamePilot.Core.Players;
 using System.Reflection;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -9,7 +9,7 @@ using GamePilot.Core.Analytics;
 
 namespace GamePilot;
 
-internal sealed class DesktopAccount : IDisposable
+internal sealed partial class DesktopAccount : IDisposable
 {
     internal record User(string? Name,string? Kind,Guid? Subject,bool Wechat,bool Linked);
     record Challenge(string Url,string Proof,string? Route);

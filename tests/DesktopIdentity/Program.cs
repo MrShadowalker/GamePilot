@@ -2,6 +2,7 @@ using GamePilot;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GamePilot.Core.Activity;
+using GamePilot.Core.Players;
 using GamePilot.Server;
 using System.Text;
 using System.Web;
@@ -87,11 +88,13 @@ using(var first=new DesktopAccount(folder))
         await other.Login("second",Environment.GetEnvironmentVariable("GP_TEST_OTHER_PLAYER")!,false);
         Check(other.Profile is {Revision:0,Nickname:"",DriverName:null,Avatar:null},"different account cannot see player profile");
         Check(await other.PushProfile(new(0,"独立资料",null,null,null)),"second player independent revision");
+        await PlayerSyncChecks.Run(first,peer,other,Check);
         await other.Logout();
     }
     Check(await peer.PushProfile(peer.Profile with{Nickname="车手甲"}),"second device edits nickname");
     Check(!await first.PushProfile(first.Profile! with{Nickname="过期"}) && first.Profile!.Nickname=="车手甲",
         "stale revision rejected, current profile returned");
+    await PlayerSyncChecks.Profile(first,peer,Check);
     var book=new DriverBook();
     book.Edit(null,first.Profile!.DriverName!,first.Profile.Goal!);
     Check(book.Drivers.Last().Goal==draft.Goal && book.Runs.Count==0,"import creates independent driver");
@@ -99,7 +102,7 @@ using(var first=new DesktopAccount(folder))
     catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.BadRequest){}
     Check(await first.PushProfile(first.Profile with{DriverName=null,Goal=null,Avatar=null}),"remove server driver snapshot and avatar");
     await peer.PullProfile();
-    Check(peer.Profile is {Revision:3,Avatar:null,DriverName:null},"removal propagated");
+    Check(peer.Profile is {Revision:5,Avatar:null,DriverName:null},"removal propagated");
     await peer.Logout();
 }
 var file=Directory.GetFiles(folder).Single();

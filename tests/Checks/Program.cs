@@ -2,6 +2,7 @@ using GamePilot.Core;
 using GamePilot.Sdk;
 using System.Text.Json;
 if (args[0] == "--interrupt") { UpgradeChecks.Interrupt(args[1],args[2],args[3],bool.Parse(args[4])); return; }
+if (args[0] == "--players") { await PlayerChecks.Run(Path.GetFullPath(args[1])); return; }
 if (args[0] == "--dummy") { Console.ReadLine(); return; }
 var output = Path.GetFullPath(args[0]);
 if (args.Length > 1) { foreach (var file in args.Skip(1)) { using var reader = File.OpenText(file); var report = GamePilot.Core.Adapters.RallyReplay.Analyze(reader); Console.WriteLine($"Replay {report.Frames} rows, speed {report.SpeedMps.Count}, brake {report.Brake.Count}"); } }

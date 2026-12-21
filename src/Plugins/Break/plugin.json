@@ -1,9 +1,13 @@
 {
   "Id": "Break",
   "Name": "休息提醒",
-  "Description": "每游玩 45 分钟提醒休息 5 分钟，循环显示倒计时。",
+  "Description": "默认每游玩 45 分钟提醒休息 5 分钟，循环显示倒计时。",
   "Scope": "session",
   "Api": 2,
+  "PlayerOptions": [
+    {"Key":"work","Title":"游玩时长（分钟）","Choices":["25","45","60"]},
+    {"Key":"rest","Title":"休息时长（分钟）","Choices":["5","10","15"]}
+  ],
   "Domains": [
     "wellbeing"
   ],

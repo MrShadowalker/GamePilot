@@ -1,5 +1,5 @@
 using NpgsqlTypes;
-using GamePilot.Core.Activity;
+using GamePilot.Core.Players;
 
 namespace GamePilot.Server;
 

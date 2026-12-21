@@ -2,6 +2,33 @@
 
 桌面端负责页面、用户选择和刷新时机。Core 负责清单发现和进程生命周期。Sdk 提供可序列化数据结构和 Worker.Run 帮助方法。Storage 与 Rally 是两个独立的参考实现。
 
+## 复用玩家身份与偏好
+
+在清单增加可选的 PlayerOptions。下列片段合并到已有清单中。省略此项时保持原协议。空数组表示只请求插件专属玩家代号。
+
+```json
+{
+  "PlayerOptions": [
+    {"Key":"clock","Title":"时间格式","Choices":["24h","12h"]}
+  ]
+}
+```
+
+每个插件最多 16 项，每项 1 至 16 个选项。键以英文字母开头，后续允许英文、数字和下划线。值使用英文、数字、下划线、点或连字符。键和值均不超过 32 字符。稳定值用于跨版本同步，避免复用含义已经改变的键。宿主忽略清单未声明或已移除的值。
+
+- API 1 的 library 与 report 读取 Query.Player。API 2 的 session 每批读取 Snapshot.Player。API 1 持续流没有更新授权的通道，需升级为 API 2 才可声明此项。
+- Player 为空时使用默认行为。授权后通过 Player.Alias 区分当前插件下的玩家，通过 Player.Get("clock") 读取选项。不要把代号发布到公共消息总线，也不要跨账号缓存上一次的偏好。
+- 插件没有直接修改服务器资料的接口。宿主通过 GET 和 POST /api/me/plugins/{plugin}/preferences 读写。修订号为 0 表示首次创建，已有版本需匹配。服务端决定账号与代号，宿主负责按键合并和确认。已有开发库先执行 migrate。
+- 宿主按具体清单分发上下文，授权不会传给其他插件，启动插件时过滤 GP_ 前缀环境变量及 PGPASSWORD。插件仍是用户权限下的独立进程，协议隔离不等于系统沙箱。只运行可信来源的插件。
+
+```csharp
+var format = batch.Player?.Get("clock") == "12h" ? "hh:mm tt" : "HH:mm";
+```
+
+CompetitionRule 和 PerformanceSample 用于描述同条件成绩。本地 LocalDuel 要求双方分别同意才比较，拒绝不完整、非实测、模式、条件、单位或规则版本不同的记录。样例验证只检查规则，不验证比赛真伪。尚无公开发布接口。
+
+构建解决方案后运行 `dotnet run --project tests/Checks -c Release -- --players src/Plugins` 检查三个实际插件与五类比较样例。tests/Analytics/postgres.ps1 另行覆盖双客户端的偏好、身份与冲突。
+
 ## 添加插件
 
 在应用的 plugins 文件夹创建与 Id 同名的子目录，放入 plugin.json、GamePilot.<Id>.exe 以及依赖。重启后在插件中心明确启用。第三方默认停用。Rally、Storage、Session、Calendar、Break 为内置保留名，请勿用外部程序覆盖。当前版本按 ID 保存启用状态，更新前应重新核对来源。

@@ -20,11 +20,14 @@ partial class Shell
                 account=new(Path.Combine(local,"identity"));
                 Closed+=(_,_)=>account.Dispose();
             }
-            await action(account);
+            var subject=account.Current?.Subject;
+            try{await action(account);}
+            finally{if(account.Current?.Subject!=subject)sessions.Players.Clear();}
             accountNote=success;
         }
         catch(HttpRequestException ex)
         {
+            if(ex.StatusCode==HttpStatusCode.Unauthorized)sessions.Players.Clear();
             accountNote=ex.StatusCode switch {
                 HttpStatusCode.Unauthorized=>"登录信息无效或会话已过期，请重新登录。",
                 HttpStatusCode.Conflict=>"该账号或微信已绑定，请先解除原关联。",
@@ -96,8 +99,14 @@ partial class Shell
         if(user?.Subject!=null)
         {
             Setting(user.Name!,"退出后仍保留本机关联。",ActionBtn("退出登录",()=>
-                _=AccountAction(a=>a.Logout(),"已退出登录")));
-            body.Children.Add(ActionBtn("刷新资料与会话",()=>_=AccountAction(a=>a.Refresh(),"已检查资料与会话")));
+                {sessions.Players.Clear();_=AccountAction(a=>a.Logout(),"已退出登录");}));
+            body.Children.Add(ActionBtn("刷新资料与会话",()=>_=AccountAction(async a=>{
+                var id=a.Current?.Subject;
+                await a.Refresh();
+                if(id!=null && id==a.Current?.Subject)
+                    foreach(var m in plugins.Select(p=>p.Info).Where(m=>sessions.Players.Read(m)!=null).ToArray())
+                        sessions.Players.Refresh(m,await a.PullOptions(m.Id));
+            },"已检查资料、会话与授权插件偏好")));
             if(user.Kind!="player")return;
             if(profile!=null)ProfileCenter(profile,user.Name!);
             SettingsHeading("本地驾驶档案");
@@ -122,6 +131,7 @@ partial class Shell
                 }
                 else body.Children.Add(Text("请先在驾驶中心创建档案。",14,sub));
             }
+            PlayerPlugins();
         }
         else
         {

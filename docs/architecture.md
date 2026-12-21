@@ -77,6 +77,8 @@ Launcher 独立编译共享的 InstallState，先判断试启动是否完成，�
 
 ## Analytics 本机联调
 
+[决策 021](decisions/021-player-platform.md) 将登录、个人资料与插件身份分层。src/Core/Players 管理授权投影、三方合并、有限次条件提交和本地比较。src/Sdk/Contracts 只向插件提供玩家代号、选项及比较契约。桌面 Identity 负责 HTTPS 与凭据，Pages 负责确认和冲突选择。服务端 gp_identity.plugin_preferences 按账号和插件分区存储各自的修订、随机代号和有限选项。既有 profile 接口兼容驾驶档案字段，其他插件无需引用驾驶域。插件偏好不进入 Analytics 逻辑备份。
+
 [决策 020](decisions/020-player-profile.md) 引入共享 PlayerProfile 数据契约。桌面负责裁剪头像与本地档案映射，服务端按会话账号 UUID 对 gp_identity.profiles 执行带修订号的条件写入。资料独立于 Analytics，不进入统计逻辑备份。微信回调仍在 HTTPS 服务端完成身份交换，浏览器通过临时回环地址把一次性确认码交回桌面，原客户端另持证明。
 
 [决策 019](decisions/019-native-account.md) 将桌面账号入口与驾驶中心解耦。桌面按服务地址隔离 Windows DPAPI 存储，以账号 UUID 查询本地档案 ID。服务端独占微信应用密钥，使用一次性授权状态和桌面证明签发同类会话。消息由 PostgreSQL 事务发件箱驱动，独立工作线程领取限时租约，发信过程不持有数据库事务。

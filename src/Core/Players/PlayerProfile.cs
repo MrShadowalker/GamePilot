@@ -1,4 +1,4 @@
-namespace GamePilot.Core.Activity;
+namespace GamePilot.Core.Players;
 
 // Transport only. Never serialize a DriverBook, local player ID or account credentials.
 public sealed record PlayerProfile(long Revision,string Nickname,byte[]? Avatar,string? DriverName,string? Goal)

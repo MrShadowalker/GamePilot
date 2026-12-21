@@ -90,6 +90,7 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         MapOperations(app,db);
         MapWebIdentity(app);
         MapProfiles(app);
+        MapPreferences(app);
         static Principal User(HttpContext c)=>(Principal)c.Items["account"]!;
         app.MapGet("/api/me",(HttpContext c)=>Results.Ok(new {User(c).Name,User(c).Kind}));
         app.MapGet("/api/me/devices",async (HttpContext c)=>{

@@ -1,4 +1,4 @@
-using GamePilot.Core.Activity;
+using GamePilot.Core.Players;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
