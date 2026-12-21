@@ -41,6 +41,8 @@ partial class Shell
     {
         if(!preview&&!marketLoaded&&!marketScanning)RefreshMarket([]);
         var all=MarketCatalog.Build(plugins,catalog,marketReleases,id=>packages?.Managed(id)==true);
+        all=all.Select(x=>x.Candidate is {} candidate && x.Blocked==null && reviews?.Status(candidate).Allowed!=true
+            ?x with{Blocked=ReviewLabel(candidate)}:x).ToList();
         if(marketPublisher!=null){DeveloperPage(all,marketPublisher);return;}
         if(marketDetail!=null)
         {
@@ -59,10 +61,10 @@ partial class Shell
         foreach(var issue in marketIssues.Take(4)) body.Children.Add(MarketText(issue));
         if(marketIssues.Count>4)body.Children.Add(Text($"另有 {marketIssues.Count-4} 项未通过检查",12,sub));
         body.Children.Add(Gap(14));
-        body.Children.Add(Choice(["全部","可安装","已安装","可更新","收藏"],marketFilter,i=>marketFilter=i));
+        body.Children.Add(Choice(["全部","可安装","已安装","可更新","收藏","待处理"],marketFilter,i=>marketFilter=i));
         body.Children.Add(Gap(14));
         var items=all.Where(x=>PluginMatches(x.Latest.Info)&&(marketFilter switch{
-            1=>x.CanInstall,2=>x.Installed!=null,3=>x.Update,4=>prefs.PluginShelf.Favorites.Contains(x.Key),_=>true
+            1=>x.CanInstall,2=>x.Installed!=null,3=>x.Update,4=>prefs.PluginShelf.Favorites.Contains(x.Key),5=>x.Blocked!=null||x.History.Any(r=>!r.Proof.Bundled && reviews?.Status(r).Allowed!=true),_=>true
         })).ToList();
         foreach(var item in items)MarketCard(item);
         if(items.Count==0)body.Children.Add(Text(marketFilter==3?"当前筛选下没有可用的本地更新。":"暂无匹配插件，可重置筛选或导入 .gppkg。",14,sub));
@@ -83,7 +85,7 @@ partial class Shell
         title.Children.Add(Text($"{Availability(item)}    /    v{m.PluginVersion}    ·    {(rating==0?"未评分":$"我的评分 {rating} / 5")}",12,item.Update||item.CanInstall?lime:sub));
         block.Children.Add(Pair(title,tools));
         block.Children.Add(Gap(9));
-        block.Children.Add(Text(m.Description,13,sub));
+        block.Children.Add(Text(item.Blocked??m.Description,13,sub));
         block.Children.Add(Gap(10));
         var author=Button(Text(m.Publisher!,13,fg),()=>Browse(author:item.Latest.Proof.Fingerprint),hover,12,30);
         author.MaxWidth=190;

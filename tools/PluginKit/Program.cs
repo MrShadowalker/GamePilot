@@ -148,7 +148,7 @@ static async Task DebugPlugin(Plugin plugin)
     var game=new Game(plugin.Info.GameIds?.FirstOrDefault()??"demo","Sample","",1024,0,true);
     if(plugin.Info.Scope=="session")
     {
-        using var live=new Sessions();
+        using var live=new Sessions{AllowLaunch=p=>p.Proof==plugin.Proof};
         live.Sync([game],[plugin],new Preferences());
         for(int i=0;i<60;i++)
         {
@@ -161,7 +161,7 @@ static async Task DebugPlugin(Plugin plugin)
     try
     {
         File.WriteAllText(file,"[{\"complete\":true}]");
-        Console.WriteLine(JsonSerializer.Serialize(await Plugins.Run(plugin,[game],file,default)));
+        Console.WriteLine(JsonSerializer.Serialize(await Plugins.Run(plugin,[game],file,default,allowLaunch:p=>p.Proof==plugin.Proof)));
     }
     finally{File.Delete(file);}
 }

@@ -41,7 +41,7 @@ public static class Plugins
         }
         return list;
     }
-    public static async Task<Result> Run(Plugin plugin, List<Game> games, string report, CancellationToken token, Players.PlayerAccess? access=null)
+    public static async Task<Result> Run(Plugin plugin, List<Game> games, string report, CancellationToken token, Players.PlayerAccess? access=null,Func<Plugin,bool>? allowLaunch=null)
     {
         if (plugin.Info.Scope == "session") throw new InvalidOperationException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -49,38 +49,24 @@ public static class Plugins
         var ct = deadline.Token;
         var query = plugin.Info.Scope == "report" ? new Query(1, [], report) : new Query(1, games.Select(g => g with { Folder = "" }).ToArray());
         query=query with{Player=access?.Read(plugin.Info)};
-        using var proc = new Process
-        {
-            StartInfo = new(plugin.Binary)
-            {
-                WorkingDirectory = Path.GetDirectoryName(plugin.Binary)!,
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardInputEncoding = new UTF8Encoding(false),
-                StandardOutputEncoding = Encoding.UTF8
-            }
-        };
+        using var proc = new PluginProcess();
         ct.ThrowIfCancellationRequested();
-        PluginPackage.BeforeLaunch(plugin);
-        FilterEnvironment(proc.StartInfo);
-        proc.Start();
-        using var reg = ct.Register(() => { try { proc.Kill(true); } catch { } });
+        await Task.Run(()=>proc.Start(plugin,report,allowLaunch,ct),ct);
+        query=query with{Report=proc.Report};
+        using var reg = ct.Register(() => { try { proc.Kill(); } catch { } });
         try
         {
-            proc.BeginErrorReadLine();
-            var output = proc.StandardOutput.ReadLineAsync(ct);
+            var output = new Sessions.BoundedLines(proc.StandardOutput).Next(ct);
             await proc.StandardInput.WriteLineAsync(JsonSerializer.Serialize(query).AsMemory(), ct);
             proc.StandardInput.Close();
-            var line = await output;
+            string line;
+            try{line=await output;}catch(EndOfStreamException){throw new InvalidDataException("插件未返回结果");}
             await proc.WaitForExitAsync(ct);
             if (proc.ExitCode != 0 || line == null || line.Length > 65536) throw new InvalidDataException();
             var r = JsonSerializer.Deserialize<Result>(line);
             if (r?.Api != 1 || r.Metrics == null || r.Metrics.Length > 20 || r.Metrics.Any(m => m == null || m.Label == null || m.Value == null) || string.IsNullOrEmpty(r.Summary)) throw new InvalidDataException();
             return r;
         }
-        finally { if (!proc.HasExited) try { proc.Kill(true); } catch { } }
+        finally { if (!proc.HasExited) try { proc.Kill(); } catch { } }
     }
 }

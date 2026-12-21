@@ -52,7 +52,7 @@ partial class Shell
     }));
     void Extensions()
     {
-        body.Children.Add(Pair(Text("可一次选择插件及其依赖，安装后单独授权。",14,sub),
+        body.Children.Add(Pair(Text("先在市场完成本机审核，再安装插件和依赖。",14,sub),
             ActionBtn("从本地安装或升级",InstallPackages,true)));
         body.Children.Add(Gap(12));
         foreach(var issue in blockedPlugins)
@@ -76,12 +76,13 @@ partial class Shell
                 }
                 else
                 {
+                    if(!Allowed(plugin)){notice.Text="请到插件市场详情核对本机审核状态";return;}
                     if(PluginDependencies.Problem(plugin,plugins,prefs) is {} problem){notice.Text=problem;return;}
                     if(!plugin.Approved(prefs))
                     {
                         var proof=plugin.Proof!;
                         var prompt=$"{p.Name}  {p.PluginVersion} · {p.Id}\n发布者自述  {p.Publisher}\n公钥 SHA-256\n{proof.Fingerprint}\n\n"+
-                            $"声明权限  {string.Join("、",p.Permissions!)}\n{PermissionText(p)}\n\n请从发布者独立渠道核对指纹。程序以当前 Windows 用户权限运行，未使用系统沙箱。确认信任此版本？";
+                            $"声明权限  {string.Join("、",p.Permissions!)}\n{PermissionText(p)}\n\n请从发布者独立渠道核对指纹。第三方插件将在 Windows AppContainer 中运行。确认信任此版本？";
                         if(MessageBox.Show(this,prompt,"信任插件包",MessageBoxButton.YesNo,MessageBoxImage.Warning,
                             MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                         prefs.Trusted.RemoveWhere(x=>x.StartsWith("package-v1:"+p.Id+":",StringComparison.Ordinal));
@@ -99,6 +100,12 @@ partial class Shell
             safety.ToolTip=$"公钥  {proof.Fingerprint}\n内容  {proof.Digest}\n权限  {string.Join("、",p.Permissions!)}";
             safety.TextWrapping=TextWrapping.Wrap;
             block.Children.Add(Gap(6));block.Children.Add(safety);
+            if(!proof.Bundled)
+            {
+                var release=GamePilot.Core.Marketplace.MarketRelease.From(plugin,GamePilot.Core.Marketplace.ReleaseSource.Installed);
+                block.Children.Add(Pair(MarketText(ReviewLabel(release)+"   ·   AppContainer"),
+                    ActionBtn("查看审核",()=>{ResetMarket();marketDetail=release.Key;Go("插件市场");})));
+            }
             PackageControls(block,plugin);
             if (p.Api == 2)
             {

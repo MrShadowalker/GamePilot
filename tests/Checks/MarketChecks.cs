@@ -47,6 +47,7 @@ internal static class MarketChecks
         check(MarketCatalog.Build(store.Installed.ToList(),[],[next],_=>false).Single().Blocked!=null,"Manual plugins cannot be overwritten");
         var conflict=await market.ImportAsync(Package("1.10.0",notes:"different"),default);
         check(Build([next,conflict]).Single().Blocked!=null,"Conflicting release blocked");
+        ReviewChecks.Run(Path.Combine(lab,"reviews"),first,next,conflict,alternate,check);
         var missing=await market.ImportAsync(Package("1.11.0",needs:true),default);
         check(Build([missing]).Single().Blocked!=null,"Missing market dependency blocks install");
         using(var stage=await market.StageAsync(next,store.Scratch,default))store.Install([stage],[]);

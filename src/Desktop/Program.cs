@@ -130,7 +130,7 @@ partial class Shell : Window
         }
         else prefs = Preferences.Load(Path.Combine(local,"settings.json"));
         if(!test) usage=new Usage(Path.Combine(local,"analytics"));
-        InitData(); InitPluginStore(); StartDriving();
+        InitData(); InitPluginStore(); if(!preview)InitReviews(); StartDriving();
         var shell = new DockPanel(); Content = shell;
         var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
         sidebar.Child = rail;
@@ -208,7 +208,7 @@ partial class Shell : Window
     void Save() { if (preview) return; try { store!.Save(prefs); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
     void Go(string name) { bool changed = page != name; page = name; screen.ScrollToTop(); Render(); if (changed) EnterPage(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
-    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && p.Approved(prefs) && PluginDependencies.Problem(p,plugins,prefs)==null;
+    bool On(Plugin p) => Allowed(p) && !prefs.Disabled.Contains(p.Info.Id) && p.Approved(prefs) && PluginDependencies.Problem(p,plugins,prefs)==null;
     DateTime reportStamp;
     DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
     async Task Refresh()
@@ -226,8 +226,22 @@ partial class Shell : Window
             var report = Path.Combine(prefs.ReportFolder, "runs.json"); reportStamp = LastReport();
             await Task.WhenAll(plugins.Where(p => On(p) && p.Info.Scope != "session").Select(async p =>
             {
-                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct, sessions.Players); FirstPluginResponse(p,true); }
-                catch { results[p.Info.Id] = new(1, "读取失败，请检查插件或数据路径", []); if(!ct.IsCancellationRequested)FirstPluginResponse(p,false); }
+                using var request=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                queries[p.Info.Id]=request;
+                try
+                {
+                    var result=await Plugins.Run(p,games,report,request.Token,sessions.Players,Allowed);
+                    if(!request.IsCancellationRequested && On(p)){results[p.Info.Id]=result;FirstPluginResponse(p,true);}
+                }
+                catch
+                {
+                    if(!request.IsCancellationRequested)
+                    {
+                        results[p.Info.Id]=new(1,"读取或隔离启动失败，请检查插件与运行环境",[]);
+                        FirstPluginResponse(p,false);
+                    }
+                }
+                finally{queries.Remove(p.Info.Id);}
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }

@@ -6,6 +6,7 @@ namespace GamePilot.Core;
 
 public sealed class Sessions : IDisposable
 {
+    public Func<Plugin,bool>? AllowLaunch {get;set;}
     public event Action<Plugin,bool>? FirstResponse;
     sealed class Job : IDisposable
     {
@@ -18,7 +19,7 @@ public sealed class Sessions : IDisposable
         public Task Completion { get; }
         readonly Players.PlayerAccess access;
         readonly Action<Plugin,bool>? firstResponse;
-        public Job(Plugin p, Game g, SessionBus stream,Players.PlayerAccess access,Action<Plugin,bool>? firstResponse)
+        public Job(Plugin p, Game g, SessionBus stream,Players.PlayerAccess access,Action<Plugin,bool>? firstResponse,Func<Plugin,bool>? allowLaunch)
         {
             this.access=access;
             this.firstResponse=firstResponse;
@@ -26,32 +27,18 @@ public sealed class Sessions : IDisposable
             bus = stream;
             lease = bus.Attach(info.Id);
             var ct = stop.Token;
-            Completion = Task.Run(() => Read(p, g, ct));
+            Completion = Task.Run(() => Read(p, g, ct,allowLaunch));
         }
 
-        async Task Read(Plugin p, Game g, CancellationToken ct)
+        async Task Read(Plugin p, Game g, CancellationToken ct,Func<Plugin,bool>? allowLaunch)
         {
             bool first=true;
-            using var proc = new Process
-            {
-                StartInfo = new(p.Binary)
-                {
-                    WorkingDirectory = Path.GetDirectoryName(p.Binary)!,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    StandardInputEncoding = new UTF8Encoding(false),
-                    StandardOutputEncoding = Encoding.UTF8
-                }
-            };
+            using var proc = new PluginProcess();
             void Terminate() { try { proc.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
             try
             {
                 ct.ThrowIfCancellationRequested();
-                PluginPackage.BeforeLaunch(p);
-                Plugins.FilterEnvironment(proc.StartInfo);
-                proc.Start();
+                proc.Start(p,null,allowLaunch,ct);
                 using var forced = new CancellationTokenSource();
                 using var killer = forced.Token.Register(Terminate);
                 using var reg = ct.Register(() => forced.CancelAfter(400));
@@ -109,7 +96,7 @@ public sealed class Sessions : IDisposable
         }
     }
 
-    sealed class BoundedLines(StreamReader reader)
+    internal sealed class BoundedLines(StreamReader reader)
     {
         readonly char[] buffer = new char[4096];
         int pos, end;
@@ -155,7 +142,8 @@ public sealed class Sessions : IDisposable
     public void Sync(IEnumerable<Game> games, IEnumerable<Plugin> enabled, Preferences prefs, Manifest? feed = null)
     {
         var active = games.Where(g => prefs.Detect && g.Running).ToList();
-        var plugins = enabled.Where(p => !prefs.Disabled.Contains(p.Info.Id)).ToList();
+        var plugins = enabled.Where(p => !prefs.Disabled.Contains(p.Info.Id) &&
+            (p.Proof?.Bundled==true || AllowLaunch==null || AllowLaunch(p))).ToList();
         var wanted = new Dictionary<(string game, string plugin), (Game game, Plugin plugin)>();
         var subscribed = new HashSet<string>();
         blocked.Clear();
@@ -175,7 +163,7 @@ public sealed class Sessions : IDisposable
         foreach (var id in feeds.Keys.Except(subscribed).ToArray()) { var old = feeds[id]; buses[id].Detach(old.Source.Id, old.Lease); feeds.Remove(id); }
         foreach (var id in buses.Keys.Except(active.Select(g => g.Id)).ToArray()) buses.Remove(id);
         foreach (var (key, pair) in wanted)
-            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game],Players,FirstResponse));
+            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game],Players,FirstResponse,AllowLaunch));
     }
     public void Dispose()
     {

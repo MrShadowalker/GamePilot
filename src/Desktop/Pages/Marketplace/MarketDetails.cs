@@ -30,7 +30,7 @@ partial class Shell
             Append(tools,ActionBtn("管理",()=>{domain=null;pluginSearch=m.Id;pluginStatus=0;Go("插件中心");}));
         if(item.Bundled is {} optional && item.Blocked==null)
             Append(tools,ActionBtn(item.Installed==null?"安装":"卸载",()=>Register(optional),item.Installed==null));
-        else if(item.Blocked==null && item.Candidate is {} offer)
+        else if(item.Blocked==null && item.Candidate is {} offer && reviews?.Status(offer).Allowed==true)
             Append(tools,ActionBtn(item.Update?"查看升级计划":"查看安装计划",()=>InstallSelection([],offer),true));
         block.Children.Add(Pair(Text(m.Name,21,fg,true),tools));
         block.Children.Add(Gap(6));
@@ -40,7 +40,8 @@ partial class Shell
         block.Children.Add(Gap(12));
         block.Children.Add(Pair(Text(m.Publisher!+(release.Proof.Bundled?"   ·   内置":"   ·   发布者自述"),14,fg,true),
             ActionBtn("开发者主页",()=>Browse(author:release.Proof.Fingerprint))));
-        if(item.Blocked!=null)block.Children.Add(CompareText("暂不可安装 · "+item.Blocked));
+        if(!release.Proof.Bundled)block.Children.Add(MarketText(ReviewLabel(release)+"   ·   在下方版本历史中操作   ·   Windows AppContainer"));
+        if(item.Blocked!=null && item.Blocked!=ReviewLabel(release))block.Children.Add(CompareText("暂不可安装 · "+item.Blocked));
         body.Children.Add(Box(block,card,14,19));
         body.Children.Add(Gap(12));
         var stars=Row();
@@ -74,6 +75,7 @@ partial class Shell
             history.Children.Add(Pair(Text("v"+row.Info.PluginVersion,15,fg,true),Text(source+"   "+row.Info.ReleaseDate,13,sub)));
             history.Children.Add(Gap(6));
             history.Children.Add(MarketText(row.Info.ReleaseNotes??"发布者未提供本版说明。"));
+            ReviewControls(history,row);
             body.Children.Add(Gap(10));
             body.Children.Add(Box(history,card,12,16));
         }
@@ -95,6 +97,13 @@ partial class Shell
         {
             info.Children.Add(MarketText("按签名公钥归组。名称与简介由发布者填写，真实身份未经认证。"));
             info.Children.Add(MarketText("SHA-256   "+fingerprint));
+            if(reviews!=null)
+            {
+                info.Children.Add(Gap(12));
+                info.Children.Add(Text("本机审核记录 · 最近 12 项",15,fg,true));
+                foreach(var record in reviews.History(fingerprint).Take(12))
+                    info.Children.Add(MarketText($"{record.At.LocalDateTime:g}   {record.Id} v{record.Version}   {DecisionName(record.Action)} · {record.Reason}"));
+            }
             foreach(var bio in items.Select(x=>x.Latest.Info.PublisherBio).OfType<string>().Distinct())
                 info.Children.Add(MarketText(bio));
         }

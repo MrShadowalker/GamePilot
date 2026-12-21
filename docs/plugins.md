@@ -19,7 +19,7 @@
 - API 1 的 library 与 report 读取 Query.Player。API 2 的 session 每批读取 Snapshot.Player。API 1 持续流没有更新授权的通道，需升级为 API 2 才可声明此项。
 - Player 为空时使用默认行为。授权后通过 Player.Alias 区分当前插件下的玩家，通过 Player.Get("clock") 读取选项。不要把代号发布到公共消息总线，也不要跨账号缓存上一次的偏好。
 - 插件没有直接修改服务器资料的接口。宿主通过 GET 和 POST /api/me/plugins/{plugin}/preferences 读写。修订号为 0 表示首次创建，已有版本需匹配。服务端决定账号与代号，宿主负责按键合并和确认。已有开发库先执行 migrate。
-- 第三方偏好使用公钥指纹和插件 ID 派生的独立命名空间。宿主按具体清单分发上下文，授权不会传给其他插件，启动插件时过滤 GP_ 前缀环境变量及 PGPASSWORD。插件仍是用户权限下的独立进程，协议隔离不等于系统沙箱。只运行可信来源的插件。
+- 第三方偏好使用公钥指纹和插件 ID 派生的独立命名空间。宿主按具体清单分发上下文，授权不会传给其他插件，第三方插件使用固定的最小环境，在无额外能力的 Windows AppContainer 内启动。参见[离线审核和吊销](plugin-kit.md#本机审核与吊销)。只运行可信来源的插件。
 
 ```csharp
 var format = batch.Player?.Get("clock") == "12h" ? "hh:mm tt" : "HH:mm";
@@ -50,7 +50,7 @@ CompetitionRule 和 PerformanceSample 用于描述同条件成绩。本地 Local
 }
 ```
 
-Scope 为 library 时提供游戏列表，Folder 字段置空。report 时只提供配置的 runs.json 路径和空游戏列表。插件与主进程同一用户权限，独立进程提供崩溃隔离，不构成安全沙箱。请只安装可信程序。
+Scope 为 library 时提供游戏列表，Folder 字段置空。report 时提供空游戏列表。内置插件沿用配置的 runs.json 路径，第三方插件仅获得临时副本的路径，文件不存在时传空值，超过 32 MiB 拒绝启动。每个第三方进程独占临时容器与单进程 Job，内存限制 384 MiB，隔离失败时不降级执行。请只安装可信程序。
 
 ## 安装依赖与运行能力
 

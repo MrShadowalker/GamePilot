@@ -137,6 +137,8 @@ partial class Shell
                 batch.Add(await Task.Run(()=>PluginArchive.Stage(file,packages.Scratch)));
                 if(closing)return;
             }
+            foreach(var item in batch)
+                if(!Allowed(item.Plugin))throw new InvalidDataException(item.Plugin.Info.Id+" 尚未获准。请先在插件市场导入包，并在详情的版本历史中完成本机审核。");
             packages.Review(batch,ExternalPlugins());
             if(!ConfirmPackages(batch)){notice.Text="已取消安装";return;}
             if(closing||busy){notice.Text="正在刷新，请稍后重试";return;}
@@ -177,6 +179,7 @@ partial class Shell
         png.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream=File.Create(Path.Combine(folder,"package.png"));
         png.Save(stream);
+        PreviewReview(folder,staged.Plugin);
     }
 
     DockPanel ReviewView(List<StagedPlugin> batch,Action<bool> finish)

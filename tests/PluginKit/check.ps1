@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $lab=New-Item -ItemType Directory -Path "$root/artifacts/plugin-check-$([Guid]::NewGuid().ToString('N'))"
 $kit="$root/tools/PluginKit/bin/Release/net8.0-windows/GamePilot.PluginKit.dll"
+$before=$env:GP_TEST_PARENT
 $key="$lab/test.dpapi"
 & $Dotnet build "$root/tools/PluginKit" -c Release -v:q
 if($LASTEXITCODE){throw 'Kit build failed'}
@@ -24,6 +25,23 @@ try {
         $project="$lab/src/$id"
         $package="$lab/plugins/$id"
         $null=Invoke-PluginTool @('new',$kind,$id,'Fixture',$project)
+        # Verify the actual worker token and job from inside all three templates.
+        $code=Get-Content -LiteralPath "$project/Program.cs" -Raw
+        $probe=@'
+[System.Runtime.InteropServices.DllImport("advapi32.dll")]
+static extern bool GetTokenInformation(nint token,int kind,out int value,int length,out int returned);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+static extern bool IsProcessInJob(nint process,nint job,out bool member);
+if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
+if(!GetTokenInformation(identity.Token,29,out int container,4,out _)||container!=1 ||
+   !IsProcessInJob(-1,0,out bool member)||!member ||
+   Environment.GetEnvironmentVariable("GP_TEST_PARENT")!=null)
+    throw new InvalidOperationException("Isolation missing");
+'@
+        $code=$code.Insert($code.IndexOf('return '),$probe+[Environment]::NewLine)
+        Set-Content -LiteralPath "$project/Program.cs" -Value $code -Encoding utf8NoBOM
+        $env:GP_TEST_PARENT='test'
         & $Dotnet publish $project -c Release -o $package --no-self-contained -v:q
         if($LASTEXITCODE){throw "Template failed $kind"}
         $null=Invoke-PluginTool @('check',$package)
@@ -59,5 +77,6 @@ try {
     & $Dotnet run --project "$root/tests/Checks" -c Release -- --package-smoke $lab.FullName $fingerprint
     if($LASTEXITCODE){throw 'First response recovery failed'}
 }finally{
+    $env:GP_TEST_PARENT=$before
     if(Test-Path -LiteralPath $key){Remove-Item -LiteralPath $key}
 }

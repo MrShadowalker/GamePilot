@@ -55,6 +55,10 @@ flowchart LR
 
 [决策 022](decisions/022-plugin-kit.md) 将包验证和进程通信分开。src/Core/Extensions 的 PluginPolicy 统一核对 API、宿主区间与权限，PluginPackage 计算完整目录摘要并执行签名或内置索引校验。桌面发现时记录被阻止的包，启动前再次验证。tools/PluginKit 与宿主复用同一策略。内置组件从独立目录构建，索引编入桌面程序集。第三方签名使用独立公钥，授权绑定指纹和包版本内容，玩家偏好命名空间由发布者指纹与插件 ID 派生。
 
+[决策 025](decisions/025-local-review.md) 在本机目录与安装仓库之间增加 ReviewBoard。通过已验签的清单发起入驻与版本审核，写入 extensions/policy/review.db，事务内重新核对状态并追加理由。桌面单实例维护审核快照。直接安装、市场安装、旧目录启用和启动前均需核对。吊销时撤销信任与玩家授权，取消相关查询并重新计算会话和依赖，回滚不恢复审批权。
+
+Core/Runtime/Isolation 统一承接查询与会话。第三方插件需 Windows 10 1809 或更高版本，在新建 AppContainer 中使用独立只读程序副本，启动前复验内容。使用 Windows Job Object 限制进程数和内存，标准输入输出传递协议数据，错误流丢弃。报告权限仅提供最大 32 MiB 的临时文件副本。内置组件仍走主程序索引校验。详见[插件指南](plugin-kit.md#本机审核与吊销)。
+
 [决策 024](decisions/024-offline-market.md) 将本机市场拆为三个边界。Core/Marketplace 的 IMarketSource 返回已验证版本与检查问题，MarketCatalog 在内存按发布者和插件聚合并核对依赖。IPackageDistributor 交付暂存包，安装前再次验证签名与预览摘要。IEntitlementProvider 预留权益检查和结算入口。离线实现拒绝付费 SKU 和结算。未来在线适配器需从可信服务绑定 SKU、版本与摘要，并在安装和运行两处验证权益。
 
 桌面 Pages/Marketplace 按需在后台读取本机归档和上一版，详情与开发者页复用同一目录。收藏与星级写入现有 SQLite 设置中的 PluginShelf，旧配置默认为空。归档单独放在应用数据目录 extensions/market/packages，市场暂存区、安装仓库和游戏数据互相独立。浏览不运行插件，不启动轮询任务。

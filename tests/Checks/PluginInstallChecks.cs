@@ -2,12 +2,15 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using GamePilot.Core;
+using GamePilot.Core.Marketplace;
 using GamePilot.Sdk;
 
 internal static class PluginInstallChecks
 {
     public static async Task Smoke(string folder,string fingerprint)
     {
+        var board=new ReviewBoard(Path.Combine(folder,"policy"));
+        bool Allowed(Plugin p)=>board.Status(MarketRelease.From(p,ReleaseSource.Installed)).Allowed;
         var root=Path.Combine(folder,"managed");
         var store=new PluginStore(root,[],Console.WriteLine);
         foreach(var name in new[]{"Examplelibrary","BrokenUpgrade"})
@@ -15,18 +18,44 @@ internal static class PluginInstallChecks
             using var item=PluginArchive.Stage(Path.Combine(folder,name+".gppkg"),store.Scratch);
             if(item.Plugin.Info.Id!="Examplelibrary"||item.Plugin.Proof!.Fingerprint!=fingerprint)
                 throw new InvalidDataException("Unexpected fixture");
+            var r=MarketRelease.From(item.Plugin,ReleaseSource.Archive);
+            if(board.Status(r).Developer==null)
+            {
+                board.Decide(r,ReviewAction.Apply,"local test");
+                board.Decide(r,ReviewAction.Admit,"local test");
+            }
+            board.Decide(r,ReviewAction.Submit,"local test");
+            board.Decide(r,ReviewAction.Approve,"local test");
             store.Install([item],[]);
             var installed=store.Installed.Single();
             bool ok;
-            try{await Plugins.Run(installed,[],"",default);ok=true;}
+            try{await Plugins.Run(installed,[],"",default,allowLaunch:Allowed);ok=true;}
             catch(InvalidDataException){ok=false;}
             if(ok!=(name=="Examplelibrary"))throw new Exception("Unexpected fixture result");
             store.FirstResult(installed,ok,[]);
         }
         var restored=new PluginStore(root,[],Console.WriteLine).Installed.Single();
-        if(restored.Info.PluginVersion!="1.0.0" || (await Plugins.Run(restored,[],"",default)).Api!=1)
+        if(restored.Info.PluginVersion!="1.0.0" || (await Plugins.Run(restored,[],"",default,allowLaunch:Allowed)).Api!=1)
             throw new Exception("Upgrade did not revert");
         Console.WriteLine("PASS failed first launch restored working executable after restart");
+        using var session=PluginArchive.Stage(Path.Combine(folder,"Examplesession.gppkg"),store.Scratch);
+        var stream=MarketRelease.From(session.Plugin,ReleaseSource.Archive);
+        board.Decide(stream,ReviewAction.Submit,"local test");
+        board.Decide(stream,ReviewAction.Approve,"local test");
+        using var live=new Sessions{AllowLaunch=Allowed};
+        var game=new Game("demo","Demo","",1,0,true);
+        var prefs=new Preferences{Detect=true};
+        live.Sync([game],[session.Plugin],prefs);
+        for(int i=0;i<60 && live.Data(game.Id,stream.Info.Id)==null;i++)await Task.Delay(100);
+        if(live.Data(game.Id,stream.Info.Id)==null)throw new Exception("No active worker");
+        board.Decide(MarketRelease.From(restored,ReleaseSource.Installed),ReviewAction.RevokeKey,"local test");
+        live.Sync([game],[session.Plugin],prefs);
+        if(live.Count!=0||live.Data(game.Id,stream.Info.Id)!=null)throw new Exception("Revoked worker still visible");
+        Console.WriteLine("PASS key revocation detaches running session");
+        try{await Plugins.Run(restored,[],"",default,allowLaunch:Allowed);throw new Exception("Revoked rollback executed");}
+        catch(InvalidDataException e) when(e.Message.Contains("未获准")){Console.WriteLine("PASS revocation blocks restored executable");}
+        try{await Plugins.Run(restored,[],"",default);throw new Exception("Worker allowed without policy");}
+        catch(InvalidDataException e) when(e.Message.Contains("未获准")){Console.WriteLine("PASS third party denied without policy");}
     }
 
     public static void Run(string dir,Action<bool,string> check)
