@@ -31,6 +31,10 @@ try {
         $null=Invoke-PluginTool @('sign',$package,$key)
         $info=Invoke-PluginTool @('verify',$package)
         if($info -notcontains "Publisher SHA-256 $fingerprint"){throw 'Wrong publisher'}
+        $archive="$lab/$id.gppkg"
+        $null=Invoke-PluginTool @('pack',$package,$archive)
+        $inspection=Invoke-PluginTool @('inspect',$archive)
+        if($inspection -notcontains "Publisher SHA-256 $fingerprint"){throw 'Archive publisher mismatch'}
         $null=Invoke-PluginTool @('debug',$package,'other') -Reject
         $run=Invoke-PluginTool @('debug',$package,$fingerprint)
         if(($run[-1] | ConvertFrom-Json).Metrics.Count -ne 1){throw 'Invalid sample result'}
@@ -42,6 +46,18 @@ try {
         $null=Invoke-PluginTool @('verify',$package) -Reject
     }
     Write-Host 'PASS all three templates'
+    $source="$lab/src/Examplelibrary"
+    $broken="$lab/upgrade/Examplelibrary"
+    $manifest=Get-Content -LiteralPath "$source/plugin.json" -Raw | ConvertFrom-Json
+    $manifest.PluginVersion='1.1.0'
+    $manifest | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$source/plugin.json" -Encoding utf8NoBOM
+    Set-Content -LiteralPath "$source/Program.cs" -Value 'return 1;'
+    & $Dotnet publish $source -c Release -o $broken --no-self-contained -v:q
+    if($LASTEXITCODE){throw 'Failed to build upgrade fixture'}
+    $null=Invoke-PluginTool @('sign',$broken,$key)
+    $null=Invoke-PluginTool @('pack',$broken,"$lab/BrokenUpgrade.gppkg")
+    & $Dotnet run --project "$root/tests/Checks" -c Release -- --package-smoke $lab.FullName $fingerprint
+    if($LASTEXITCODE){throw 'First response recovery failed'}
 }finally{
     if(Test-Path -LiteralPath $key){Remove-Item -LiteralPath $key}
 }

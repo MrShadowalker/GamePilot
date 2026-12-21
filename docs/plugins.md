@@ -33,7 +33,7 @@ CompetitionRule 和 PerformanceSample 用于描述同条件成绩。本地 Local
 
 请先按[离线开发指南](plugin-kit.md)生成项目、核对版本、编译、签名并验证完整目录。
 
-在应用的 plugins 文件夹创建与 Id 同名的子目录，放入 plugin.json、GamePilot.<Id>.exe 以及依赖。重启后在插件中心明确启用。第三方默认停用。Rally、Storage、Session、Calendar、Break 为内置保留名，请勿用外部程序覆盖。第三方启用授权绑定 ID、公钥指纹和包摘要。换包后重新确认，旧 ID 授权不会沿用。
+推荐打包为 .gppkg，在插件中心使用本地安装向导。兼容旧式手工目录 plugins/<Id>，需包含签名、清单、GamePilot.<Id>.exe 和全部依赖。手工目录重启发现，不参与托管升级。第三方默认停用。Rally、Storage、Session、Calendar、Break 为内置保留名，请勿用外部程序覆盖。第三方启用授权绑定 ID、公钥指纹和包摘要。换包后重新确认，旧 ID 授权不会沿用。
 
 ```json
 {
@@ -51,6 +51,20 @@ CompetitionRule 和 PerformanceSample 用于描述同条件成绩。本地 Local
 ```
 
 Scope 为 library 时提供游戏列表，Folder 字段置空。report 时只提供配置的 runs.json 路径和空游戏列表。插件与主进程同一用户权限，独立进程提供崩溃隔离，不构成安全沙箱。请只安装可信程序。
+
+## 安装依赖与运行能力
+
+可在签名前向清单添加 Dependencies。以下示例要求本机安装游玩计时组件。第三方依赖的 PublisherKey 使用发布者公钥的 64 位十六进制 SHA-256 指纹。GamePilot 保留给内置组件。
+
+```json
+{
+  "Dependencies": [
+    { "Id": "Session", "PublisherKey": "GamePilot", "MinVersion": "1.0.0", "MaxVersionExclusive": "2.0.0" }
+  ]
+}
+```
+
+每个插件最多声明 32 个直接依赖，标识不能重复或指向自身。版本下限包含，上限不包含。运行时仍需按主题声明输入和权限。依赖某个插件不等于获得其输出，也不会自动获得其玩家授权。当前从本地已安装项和用户选中的确定版本进行校验，不联网搜索版本。
 
 ## 单次请求通信
 

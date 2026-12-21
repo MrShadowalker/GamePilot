@@ -6,6 +6,7 @@ namespace GamePilot.Core;
 
 public sealed class Sessions : IDisposable
 {
+    public event Action<Plugin,bool>? FirstResponse;
     sealed class Job : IDisposable
     {
         readonly CancellationTokenSource stop = new();
@@ -16,9 +17,11 @@ public sealed class Sessions : IDisposable
         public volatile bool Waiting;
         public Task Completion { get; }
         readonly Players.PlayerAccess access;
-        public Job(Plugin p, Game g, SessionBus stream,Players.PlayerAccess access)
+        readonly Action<Plugin,bool>? firstResponse;
+        public Job(Plugin p, Game g, SessionBus stream,Players.PlayerAccess access,Action<Plugin,bool>? firstResponse)
         {
             this.access=access;
+            this.firstResponse=firstResponse;
             info = p.Info;
             bus = stream;
             lease = bus.Attach(info.Id);
@@ -28,6 +31,7 @@ public sealed class Sessions : IDisposable
 
         async Task Read(Plugin p, Game g, CancellationToken ct)
         {
+            bool first=true;
             using var proc = new Process
             {
                 StartInfo = new(p.Binary)
@@ -84,11 +88,12 @@ public sealed class Sessions : IDisposable
                             throw new InvalidDataException();
                         if (info.Api == 2) bus.Publish(info, lease, outputs);
                         Latest = result; Waiting = false;
+                        if(first){first=false;if(!ct.IsCancellationRequested)firstResponse?.Invoke(p,true);}
                     }
                     if (info.Api == 2) await Task.Delay(1000, ct);
                 }
             }
-            catch (Exception) { Latest = null; }
+            catch (Exception) { Latest = null; if(first && !ct.IsCancellationRequested)firstResponse?.Invoke(p,false); }
             finally
             {
                 bus.Detach(info.Id, lease);
@@ -170,7 +175,7 @@ public sealed class Sessions : IDisposable
         foreach (var id in feeds.Keys.Except(subscribed).ToArray()) { var old = feeds[id]; buses[id].Detach(old.Source.Id, old.Lease); feeds.Remove(id); }
         foreach (var id in buses.Keys.Except(active.Select(g => g.Id)).ToArray()) buses.Remove(id);
         foreach (var (key, pair) in wanted)
-            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game],Players));
+            if (!jobs.ContainsKey(key)) jobs.Add(key, new Job(pair.plugin, pair.game, buses[key.game],Players,FirstResponse));
     }
     public void Dispose()
     {

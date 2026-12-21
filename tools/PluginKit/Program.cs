@@ -37,6 +37,19 @@ try
             }
             Describe(package.Verify());
             break;
+        case ["pack",var dir,var output]:
+            PluginArchive.Pack(dir,output);
+            Console.WriteLine("Created "+output);
+            break;
+        case ["inspect",var file]:
+            using(var staged=PluginArchive.Stage(file,Path.GetTempPath()))
+            {
+                Describe(staged.Plugin);
+                var m=staged.Plugin.Info;
+                Console.WriteLine($"Host [{m.MinHost}, {m.MaxHostExclusive}) · {staged.Size} bytes");
+                foreach(var dep in m.Dependencies??[])Console.WriteLine($"{dep.Id} [{dep.MinVersion}, {dep.MaxVersionExclusive}) {dep.PublisherKey}");
+            }
+            break;
         case ["check",var dir]:
             var candidate=new PluginPackage(dir);
             Console.WriteLine($"Manifest OK (signature not checked) {candidate.Info.Id} · {candidate.Info.PluginVersion} · {candidate.Digest}");
@@ -69,6 +82,8 @@ try
                 check <package>
                 sign <package> <key.dpapi>
                 verify <package>
+                pack <signed-directory> <new-file.gppkg>
+                inspect <file.gppkg>
                 debug <package> <expected-publisher-SHA256>
                 """);
             return args.Length==0?0:2;

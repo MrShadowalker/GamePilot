@@ -8,6 +8,7 @@ public record Query(int Api, Game[] Games, string? Report = null)
 }
 public record Metric(string Label, string Value, double? Fraction = null);
 public record Result(int Api, string Summary, Metric[] Metrics);
+public sealed record PluginDependency(string Id,string MinVersion,string MaxVersionExclusive,string PublisherKey);
 public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null,
     string[]? Domains = null, string[]? Provides = null, string[]? Requires = null, string[]? Optional = null)
 {
@@ -15,6 +16,7 @@ public record Manifest(string Id, string Name, string Description, int Api, stri
     public string? Publisher {get;init;}
     public string? MinHost {get;init;}
     public string? MaxHostExclusive {get;init;}
+    public PluginDependency[]? Dependencies {get;init;}
     public string[]? Permissions {get;init;}
     public PlayerOption[]? PlayerOptions {get;init;}
 }

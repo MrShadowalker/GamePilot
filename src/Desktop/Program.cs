@@ -65,7 +65,12 @@ static class Program
         {
             app.Dispatcher.InvokeAsync(async () =>
             {
-                try { await ui.Preview(args[1], args.Contains("--local-view")); app.Shutdown(0); }
+                try
+                {
+                    if(args is ["--preview",var folder,"--package",var package])ui.PreviewPackage(folder,package);
+                    else await ui.Preview(args[1], args.Contains("--local-view"));
+                    app.Shutdown(0);
+                }
                 catch (Exception e) { File.WriteAllText(Path.Combine(args[1], "preview-error.log"), e.ToString()); app.Shutdown(1); }
             });
         }
@@ -125,7 +130,7 @@ partial class Shell : Window
         }
         else prefs = Preferences.Load(Path.Combine(local,"settings.json"));
         if(!test) usage=new Usage(Path.Combine(local,"analytics"));
-        InitData(); StartDriving();
+        InitData(); InitPluginStore(); StartDriving();
         var shell = new DockPanel(); Content = shell;
         var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
         sidebar.Child = rail;
@@ -203,7 +208,7 @@ partial class Shell : Window
     void Save() { if (preview) return; try { store!.Save(prefs); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
     void Go(string name) { bool changed = page != name; page = name; screen.ScrollToTop(); Render(); if (changed) EnterPage(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
-    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && p.Approved(prefs);
+    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && p.Approved(prefs) && PluginDependencies.Problem(p,plugins,prefs)==null;
     DateTime reportStamp;
     DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
     async Task Refresh()
@@ -221,8 +226,8 @@ partial class Shell : Window
             var report = Path.Combine(prefs.ReportFolder, "runs.json"); reportStamp = LastReport();
             await Task.WhenAll(plugins.Where(p => On(p) && p.Info.Scope != "session").Select(async p =>
             {
-                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct, sessions.Players); }
-                catch { results[p.Info.Id] = new(1, "读取失败，请检查插件或数据路径", []); }
+                try { results[p.Info.Id] = await Plugins.Run(p, games, report, ct, sessions.Players); FirstPluginResponse(p,true); }
+                catch { results[p.Info.Id] = new(1, "读取失败，请检查插件或数据路径", []); if(!ct.IsCancellationRequested)FirstPluginResponse(p,false); }
             }));
         }
         catch (Exception e) { warning = "读取失败：" + e.Message; }

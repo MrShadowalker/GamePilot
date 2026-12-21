@@ -55,6 +55,8 @@ flowchart LR
 
 [决策 022](decisions/022-plugin-kit.md) 将包验证和进程通信分开。src/Core/Extensions 的 PluginPolicy 统一核对 API、宿主区间与权限，PluginPackage 计算完整目录摘要并执行签名或内置索引校验。桌面发现时记录被阻止的包，启动前再次验证。tools/PluginKit 与宿主复用同一策略。内置组件从独立目录构建，索引编入桌面程序集。第三方签名使用独立公钥，授权绑定指纹和包版本内容，玩家偏好命名空间由发布者指纹与插件 ID 派生。
 
+[决策 023](decisions/023-local-packages.md) 引入用户级插件仓库。Core/Extensions 中 PluginArchive 处理签名归档和受限暂存，PluginDependencies 检查升级前后的依赖图，PluginStore 维护版本目录和活动索引。Desktop/Pages/PackageInstaller 负责计划确认、权限复核与恢复提示。安装和切换只更新插件索引，首次结果由单次查询和会话两条通道反馈，内置组件仍走宿主构建索引。
+
 ## v0.5 的依赖与数据归属
 
 驾驶领域引擎只消费带毫秒时间的 DrivingSample，不依赖文件、采集器或界面。标准 CSV 和 Rally Pilot 桥接复用同一套区间计算。历史文件流按原始采样密度统计，独立于 API 2 的低频展示。Rally 报告插件复用 Core 中的只读报告适配器，Node 侧的 records.mjs 合并标注及报告索引逻辑。宿主只在订阅或显示驾驶中心时读取心跳。跨游戏档案共享玩家 ID，按游戏、路线与条件分组比较。参见[驾驶中心](driving.md)。

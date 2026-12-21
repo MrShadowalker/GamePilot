@@ -51,7 +51,9 @@ partial class Shell
     }));
     void Extensions()
     {
-        body.Children.Add(Text("会话插件随游戏启停，数据插件按需读取。开关只控制 GamePilot 内的插件。", 14, sub)); body.Children.Add(Gap(20));
+        body.Children.Add(Pair(Text("可一次选择插件及其依赖，安装后单独授权。",14,sub),
+            ActionBtn("从本地安装或升级",InstallPackages,true)));
+        body.Children.Add(Gap(12));
         foreach(var issue in blockedPlugins)
             body.Children.Add(Text("已阻止 · "+issue,13,"#FFC974"));
         var visible = plugins.Where(PluginMatches).ToList();
@@ -73,6 +75,7 @@ partial class Shell
                 }
                 else
                 {
+                    if(PluginDependencies.Problem(plugin,plugins,prefs) is {} problem){notice.Text=problem;return;}
                     if(!plugin.Approved(prefs))
                     {
                         var proof=plugin.Proof!;
@@ -95,6 +98,7 @@ partial class Shell
             safety.ToolTip=$"公钥  {proof.Fingerprint}\n内容  {proof.Digest}\n权限  {string.Join("、",p.Permissions!)}";
             safety.TextWrapping=TextWrapping.Wrap;
             block.Children.Add(Gap(6));block.Children.Add(safety);
+            PackageControls(block,plugin);
             if (p.Api == 2)
             {
                 var capabilities = new List<string>();

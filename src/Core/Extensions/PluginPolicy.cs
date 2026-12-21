@@ -37,6 +37,14 @@ public static class PluginPolicy
             throw new InvalidDataException("请核对插件名称、说明与发布者");
         if(!Reserved(m.Id) && m.Publisher.Trim().Equals("GamePilot",StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("GamePilot 为内置发布者保留名称");
+        var deps=m.Dependencies??[];
+        if(deps.Length>32 || deps.Any(d=>d==null || d.Id==null ||
+            !Regex.IsMatch(d.Id,@"\A[A-Za-z][A-Za-z0-9_-]{0,47}\z") ||
+            d.Id.Equals(m.Id,StringComparison.OrdinalIgnoreCase) ||
+            Number(d.MinVersion)>=Number(d.MaxVersionExclusive) ||
+            (Reserved(d.Id)?d.PublisherKey!="GamePilot":d.PublisherKey is not {Length:64} || !d.PublisherKey.All(char.IsAsciiHexDigit)))
+            || deps.Select(d=>d.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=deps.Length)
+            throw new InvalidDataException("依赖标识、版本区间或发布者指纹无效");
         _=Number(m.PluginVersion);
         var min=Number(m.MinHost);
         var max=Number(m.MaxHostExclusive);

@@ -38,7 +38,7 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [设计依据](docs/design-decisions.md) · [平台接入](docs/platforms.md) · [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
 
-开发分支使用 PluginKit 创建、校验、签名和调试第三方插件。启用前应从独立渠道核对公钥指纹，旧版未签名插件需由作者适配。使用 `./build.ps1 -Development -Preview` 可生成带内置组件索引的隔离开发构建。
+开发分支使用 PluginKit 创建、校验、签名、调试和打包第三方插件。打开「插件中心 → 从本地安装或升级」选择 .gppkg，可同时导入依赖。详见[安装与回滚指南](docs/plugin-kit.md)。启用前应从独立渠道核对公钥指纹，旧版未签名插件需由作者适配。使用 `./build.ps1 -Development -Preview` 可生成带内置组件索引的隔离开发构建。
 
 游戏详情页展示会话插件的依赖状态，插件中心列出能力声明。游玩计时和休息提醒使用同一个游戏会话时钟。关闭其中一个不会重置另一个的时钟。API 1 插件保持原有通信方式。
 

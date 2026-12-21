@@ -2,6 +2,7 @@ using GamePilot.Core;
 using GamePilot.Sdk;
 using System.Text.Json;
 if (args[0] == "--interrupt") { UpgradeChecks.Interrupt(args[1],args[2],args[3],bool.Parse(args[4])); return; }
+if(args is ["--package-smoke",var folder,var fingerprint]){await PluginInstallChecks.Smoke(folder,fingerprint);return;}
 if (args[0] == "--players") { await PlayerChecks.Run(Path.GetFullPath(args[1])); return; }
 if (args[0] == "--dummy") { Console.ReadLine(); return; }
 var output = Path.GetFullPath(args[0]);
@@ -19,6 +20,7 @@ try
     if (OperatingSystem.IsWindows())
     {
         PluginPolicyChecks.Run(dir,Check);
+        PluginInstallChecks.Run(dir,Check);
         await UsageChecks.Run(dir,Check);
         MaintenanceTests.Run(dir,output,Check);
     }
