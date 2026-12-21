@@ -83,6 +83,7 @@ function flip(key:string){
 <template>
 <header><nav>
   <div class="brand"><img :src="mark" alt="">GamePilot <span>Console</span></div>
+  <slot/>
   <div class="system"><i :class="{bad:error}"></i>{{offline?'离线演示':error?'连接异常':'本机服务'}} <small>{{offline?'DEMO':'127.0.0.1'}}</small></div>
 </nav></header>
 <main>

@@ -18,6 +18,8 @@ npm --prefix src/Console ci
 
 ## 交互运行
 
+PostgreSQL 的同一入口按角色展示账号中心、只读洞察或玩家管理，见[身份手册](identity.md)。浏览器集成测试会额外创建临时管理员，角色页面截图位于 artifacts/portal-preview。
+
 按[身份手册](identity.md)配置 HTTPS。PostgreSQL 用 gp_owner 完成迁移和账号创建，再以 gp_runtime 启动。SQLite 兼容环境使用独立临时凭据。自动化测试会自行生成证书及凭据。
 
 ```powershell

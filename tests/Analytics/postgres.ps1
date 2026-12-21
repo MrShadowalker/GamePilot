@@ -220,11 +220,35 @@ basic_archive.archive_directory = '$walPath'
         & npm --prefix "$root/src/Console" run build
         if($LASTEXITCODE){throw 'Console build failed'}
         Copy-Item -LiteralPath "$root/src/Server/wwwroot" -Destination $work.FullName -Recurse
+        $managerPassword=New-TestSecret
+        Set-TestAccount create manager $managerPassword admin
         Use-Server {
             & $Dotnet $test --demo
             if($LASTEXITCODE){throw 'Demo failed'}
             & node "$root/src/Console/tests/overview.mjs" "$root/artifacts/postgres-preview"
             if($LASTEXITCODE){throw 'Browser check failed'}
+            $admin=Get-Basic manager $managerPassword
+            $path='/api/admin/players'
+            $blocked=@{name='player';generation=1;action='disable'}
+            foreach($auth in $viewer.Authorization,$player){
+                $null=Invoke-LocalApi $path $auth GET $null 403
+                $null=Invoke-LocalApi $path $auth POST $blocked 403
+            }
+            $null=Invoke-LocalApi $path $admin POST @{name='viewer';generation=1;action='disable'} 409
+            $oldAdmin=$env:GP_TEST_ADMIN
+            $oldPlayer=$env:GP_TEST_PLAYER
+            try{
+                $env:GP_TEST_ADMIN=$managerPassword
+                $env:GP_TEST_PLAYER=$playerPassword
+                & node "$root/src/Console/tests/portal.mjs" "$root/artifacts/portal-preview"
+                if($LASTEXITCODE){throw 'Portal test failed'}
+            }finally{
+                $env:GP_TEST_ADMIN=$oldAdmin
+                $env:GP_TEST_PLAYER=$oldPlayer
+            }
+            $null=Invoke-LocalApi $path $admin POST $blocked 409
+            Test-Device $devices[$env:GP_PG_DATABASE] 401
+            Assert-Result ((Read-Sql 'SELECT count(*) FROM gp_identity.operations') -eq 3) 'three audited actions, stale and unauthorized writes rejected'
         }
     }
     . "$PSScriptRoot/recovery.ps1"

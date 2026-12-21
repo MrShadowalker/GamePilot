@@ -5,7 +5,7 @@ using System.Threading.RateLimiting;
 
 namespace GamePilot.Server;
 
-internal sealed class AccountAccess(NpgsqlDataSource db) : IDisposable
+internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
 {
     readonly FixedWindowRateLimiter attempts=new(new FixedWindowRateLimiterOptions {
         PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0 });
@@ -33,9 +33,11 @@ internal sealed class AccountAccess(NpgsqlDataSource db) : IDisposable
             }
             return Deny(context,401,"Bearer");
         }
+        bool management=r.Path.StartsWithSegments("/api/admin");
+        bool shell=r.Path=="/" || r.Path=="/index.html" || r.Path.StartsWithSegments("/assets");
         bool personal=r.Path.StartsWithSegments("/api/me");
         if(!HttpMethods.IsGet(r.Method) && !HttpMethods.IsHead(r.Method) &&
-            !(personal && r.Method is "POST" or "DELETE" && r.Headers["X-GamePilot-Local"]=="1"))
+            !((personal || management) && r.Method is "POST" or "DELETE" && r.Headers["X-GamePilot-Local"]=="1"))
             return Deny(context,403);
         if(!auth.StartsWith("Basic ",StringComparison.OrdinalIgnoreCase) || auth.Length>256) return Deny(context,401);
         using var lease=attempts.AttemptAcquire();
@@ -53,7 +55,8 @@ internal sealed class AccountAccess(NpgsqlDataSource db) : IDisposable
             var result=Accounts.Hasher.VerifyHashedPassword(pair[0],known?rows.GetString(0):dummy,pair[1]);
             if(!known || result==Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed) return Deny(context,401);
             var kind=rows.GetString(1);
-            if(!personal && kind!="viewer") return Deny(context,403);
+            if((management && kind!="admin") || (!personal && !shell && kind=="player"))
+                return Deny(context,403);
             context.Items["account"]=new Principal(pair[0],kind,rows.GetInt64(2));
             return true;
         }
@@ -71,6 +74,7 @@ internal sealed class AccountAccess(NpgsqlDataSource db) : IDisposable
 
     public void Map(WebApplication app)
     {
+        MapOperations(app,db);
         static Principal User(HttpContext c)=>(Principal)c.Items["account"]!;
         app.MapGet("/api/me",(HttpContext c)=>Results.Ok(new {User(c).Name,User(c).Kind}));
         app.MapGet("/api/me/devices",async (HttpContext c)=>{

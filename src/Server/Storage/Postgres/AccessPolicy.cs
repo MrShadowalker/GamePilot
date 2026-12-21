@@ -37,7 +37,7 @@ internal static class AccessPolicy
     {
         await using var con=await db.OpenConnectionAsync();
         await using var tx=await con.BeginTransactionAsync();
-        await using var cmd=new NpgsqlCommand(Schema.Sql("Access.sql")+"\n"+Schema.Sql("Identity.sql"),con,tx);
+        await using var cmd=new NpgsqlCommand(Schema.Sql("Access.sql")+"\n"+Schema.Sql("Identity.sql")+"\n"+Schema.Sql("Operations.sql"),con,tx);
         await cmd.ExecuteNonQueryAsync();
         await tx.CommitAsync();
     }

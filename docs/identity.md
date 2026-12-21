@@ -24,6 +24,7 @@ $public.Sha256
 dotnet $server migrate
 Read-Host 'Operator password' -MaskInput | dotnet $server account create analyst viewer
 Read-Host 'Player password' -MaskInput | dotnet $server account create driver player
+Read-Host 'Admin password' -MaskInput | dotnet $server account create manager admin
 ```
 
 运行终端使用 GP_STORAGE=postgres、gp_runtime 及其专用密码、上述 PFX 配置，执行 `dotnet $server`。浏览器使用 analyst 及对应密码访问看板。Basic 凭据由浏览器缓存，建议使用独立隐私窗口并在结束后关闭。只有 GET /api/health 允许匿名访问。单进程每分钟最多接受 120 次 Basic 校验，限流时返回 429。
@@ -35,6 +36,20 @@ dotnet $server account disable driver
 Read-Host 'New password' -MaskInput | dotnet $server account reset driver
 dotnet $server account enable driver
 ```
+
+## 浏览器入口
+
+更新已有开发库时重新运行 migrate 并重新构建 Console。服务启动后访问 [本机 HTTPS 入口](https://127.0.0.1:5187/)。不同账号测试使用独立浏览器上下文，避免复用 Basic 凭据。
+
+| 角色 | 登录后页面 | 操作 |
+|---|---|---|
+| player | 账号中心 | 查看本人的设备和历史，按 1、7、30 或 90 天签发令牌，撤销单台设备 |
+| viewer | 产品洞察 | 查看统计，不能访问玩家管理 |
+| admin | 玩家管理 | 搜索、按状态过滤、分页、停用与启用玩家、撤销全部设备、查看最近 12 条管理记录，切换产品洞察 |
+
+设备令牌只在签发时提供，弹窗默认遮挡，关闭或两分钟后清除。复制后自行管理系统剪贴板。设备令牌不会写入网页持久存储。开发客户端可继续使用下方工具完成本次会话授权。网页签发不会自动连接桌面端。
+
+管理员通过 GET /api/admin/players 获取玩家页面和操作记录。search 为账号子串，state 取 all、enabled 或 disabled，page 从 0 开始，每页 15 条。POST 同一路径提交 name、generation 和 action，要求 X-GamePilot-Local 为 1。可用操作为 disable、enable、revoke。停用同时撤销有效授权，启用不会恢复之前的令牌。恢复后待重置的账号须由所有者处理。管理记录与账号一起保存在 gp_identity，逻辑统计备份不含这些记录。
 
 ## 设备
 

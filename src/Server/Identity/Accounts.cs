@@ -47,7 +47,7 @@ internal static class Accounts
         if(args.Length<3 || !Valid(args[2])) throw new ArgumentException();
         string user=args[2];
         string sql=args switch {
-            ["account","create",_,"viewer" or "player"] =>
+            ["account","create",_,"viewer" or "player" or "admin"] =>
                 "INSERT INTO gp_identity.accounts(name,password_hash,kind) VALUES ($1,$2,$3)",
             ["account","reset",_] =>
                 "UPDATE gp_identity.accounts SET password_hash=$2,generation=generation+1 WHERE name=$1",
