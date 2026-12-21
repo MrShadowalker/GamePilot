@@ -1,6 +1,7 @@
 {
   "Id": "Break",
   "PluginVersion": "1.0.0",
+  "ReleaseNotes": "支持按玩家偏好设置游玩与休息时长，可选用游玩计时插件提供的时长。",
   "Publisher": "GamePilot",
   "MinHost": "0.7.5",
   "MaxHostExclusive": "1.0.0",

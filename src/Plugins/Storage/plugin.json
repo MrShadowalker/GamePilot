@@ -1,6 +1,7 @@
 {
   "Id": "Storage",
   "PluginVersion": "1.0.0",
+  "ReleaseNotes": "按占用空间列出大型游戏，供清理前参考。",
   "Publisher": "GamePilot",
   "MinHost": "0.7.5",
   "MaxHostExclusive": "1.0.0",

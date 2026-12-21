@@ -7,10 +7,12 @@ partial class Shell
 
     bool PluginMatches(Plugin p)
     {
-        var m = p.Info;
+        return (page!="插件中心"||pluginStatus==0||On(p)==(pluginStatus==1)) && PluginMatches(p.Info);
+    }
+    bool PluginMatches(Manifest m)
+    {
         if (domain != null && m.Domains?.Contains(domain) != true) return false;
-        if (page == "插件中心" && pluginStatus != 0 && On(p) != (pluginStatus == 1)) return false;
-        var text = $"{m.Name} {m.Id} {m.Description} {Describe(m)} {string.Join(" ", m.Domains ?? [])} {string.Join(" ", m.Provides ?? [])}";
+        var text = $"{m.Name} {m.Id} {m.Publisher} {m.Description} {Describe(m)} {string.Join(" ", m.Domains ?? [])} {string.Join(" ", m.Provides ?? [])}";
         return pluginSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
     }
     static string DomainName(string tag) => tag switch
@@ -22,7 +24,13 @@ partial class Shell
     {
         var tabs = Row();
         foreach (var (name, label) in new[] { ("插件中心", "已安装"), ("插件市场", "插件市场") })
-            Append(tabs, Button(Text(label, 14, page == name ? lime : fg, true), () => { pluginStatus = marketFilter = 0; Go(name); }, page == name ? "#31412A" : hover, 16, 36), 5);
+            Append(tabs, Button(Text(label, 14, page == name ? lime : fg, true), () => { pluginStatus = marketFilter = 0; ResetMarket(); Go(name); }, page == name ? "#31412A" : hover, 16, 36), 5);
+        if(page=="插件市场" && (marketDetail!=null || marketPublisher!=null))
+        {
+            body.Children.Add(Pair(tabs,ActionBtn("返回上一级",()=>Browse())));
+            body.Children.Add(Gap(16));
+            return;
+        }
         var search = new TextBox { Text = pluginSearch, Width = 180, Height = 34, FontSize = 14, Background = Brush(hover), Foreground = Brush(fg), CaretBrush = Brush(lime), BorderThickness = new(0), Padding = new(8), ToolTip = "按名称、分类、标签或能力搜索，按回车确认" };
         void Submit() { pluginSearch = search.Text.Trim(); Render(); }
         search.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Submit(); };
@@ -37,7 +45,7 @@ partial class Shell
             b.Margin = new Thickness(4, 0, 2, 4); tags.Children.Add(b);
         }
         Tag(null);
-        foreach (var tag in plugins.Concat(catalog).SelectMany(p => p.Info.Domains ?? []).Distinct().Order()) Tag(tag);
+        foreach (var tag in plugins.Concat(catalog).Select(p=>p.Info).Concat(marketReleases.Where(_=>page=="插件市场").Select(r=>r.Info)).SelectMany(m=>m.Domains??[]).Distinct().Order()) Tag(tag);
         body.Children.Add(tags); body.Children.Add(Gap(10));
         if (page == "插件中心")
         {

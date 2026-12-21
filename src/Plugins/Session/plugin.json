@@ -1,6 +1,7 @@
 {
   "Id": "Session",
   "PluginVersion": "1.0.0",
+  "ReleaseNotes": "支持向其他已授权的插件提供本次游玩时长。",
   "Publisher": "GamePilot",
   "MinHost": "0.7.5",
   "MaxHostExclusive": "1.0.0",

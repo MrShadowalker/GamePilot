@@ -21,6 +21,7 @@ try
     {
         PluginPolicyChecks.Run(dir,Check);
         PluginInstallChecks.Run(dir,Check);
+        await MarketChecks.Run(dir,Check);
         await UsageChecks.Run(dir,Check);
         MaintenanceTests.Run(dir,output,Check);
     }

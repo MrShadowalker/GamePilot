@@ -1,6 +1,7 @@
 {
   "Id": "Rally",
   "PluginVersion": "1.0.0",
+  "ReleaseNotes": "从已结束的跑次汇总里程与完赛次数，训练报告保持只读。",
   "Publisher": "GamePilot",
   "MinHost": "0.7.5",
   "MaxHostExclusive": "1.0.0",

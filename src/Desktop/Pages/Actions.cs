@@ -47,6 +47,7 @@ partial class Shell
     static string PermissionText(Manifest info)=>string.Join("、",info.Permissions!.Select(p=>p switch{
         "report.read"=>"读取训练报告路径和文件","library.read"=>"读取游戏库（无安装路径）",
         "session.read"=>"读取当前游戏和会话","signals.publish"=>"发布声明的数据",
+        "signal.read.activity.elapsed"=>"读取本次游玩时长",
         "player.preferences"=>"另行授权后读取插件玩家代号和偏好",_=>"读取 "+p
     }));
     void Extensions()

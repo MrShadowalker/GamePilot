@@ -22,6 +22,7 @@ public class Preferences
     public Profile For(string id) => Profiles.TryGetValue(id, out var value) ? value : Profiles[id] = new();
     public List<Game> Manual { get; set; } = [];
     public HashSet<string> Stars { get; set; } = [];
+    public Marketplace.MarketShelf PluginShelf {get;set;}=new();
     public HashSet<string> Disabled { get; set; } = [];
     public HashSet<string> Trusted { get; set; } = []; public bool Tray { get; set; } = true;
     public string ReportFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "workSpace", "RallyPilot", "reports", "training");
@@ -34,6 +35,7 @@ public class Preferences
     {
         if (p == null || p.Manual?.Any(g => g == null || string.IsNullOrEmpty(g.Id) || g.Name == null) == true) throw new InvalidDataException();
         p.Catalog ??= new();
+        (p.PluginShelf??=new()).Validate();
         if (p.Installed == null || p.Hud?.Hidden == null || p.Profiles == null || p.Profiles.Values.Any(x => x?.Off == null || x.Layout is { Hidden:null }) || p.Manual == null || p.Stars == null || p.Trusted == null || p.Disabled == null || p.ReportFolder == null) throw new InvalidDataException();
         return p;
     }

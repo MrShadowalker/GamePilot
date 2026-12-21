@@ -37,6 +37,12 @@ public static class PluginPolicy
             throw new InvalidDataException("请核对插件名称、说明与发布者");
         if(!Reserved(m.Id) && m.Publisher.Trim().Equals("GamePilot",StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("GamePilot 为内置发布者保留名称");
+        if(m.ReleaseNotes is {Length:>1200} || m.PublisherBio is {Length:>360} ||
+            (m.ReleaseNotes+m.PublisherBio)?.Any(c=>char.IsControl(c) && c!='\n' && c!='\r' ||
+                char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)==true ||
+            m.ReleaseDate!=null && !DateOnly.TryParseExact(m.ReleaseDate,"yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))
+            throw new InvalidDataException("发行说明、日期或发布者简介无效");
         var deps=m.Dependencies??[];
         if(deps.Length>32 || deps.Any(d=>d==null || d.Id==null ||
             !Regex.IsMatch(d.Id,@"\A[A-Za-z][A-Za-z0-9_-]{0,47}\z") ||

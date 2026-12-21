@@ -1,3 +1,4 @@
+using GamePilot.Core.Marketplace;
 namespace GamePilot;
 
 partial class Shell
@@ -26,6 +27,8 @@ partial class Shell
         var affected=ids.ToArray();
         var external=ExternalPlugins();
         change(external);
+        marketLoaded=false;
+        ResetMarket();
         foreach(var id in affected)
         {
             prefs.Disabled.Add(id);
@@ -102,18 +105,32 @@ partial class Shell
         catch(Exception e){Error("未能完成"+title,e);}
     }
 
-    async void InstallPackages()
+    void InstallPackages()
     {
         if(preview || installing || busy || closing)return;
         if(packages==null){notice.Text="用户插件目录不可用";return;}
         var picker=new Microsoft.Win32.OpenFileDialog{Title="选择本地插件及依赖",Filter="GamePilot 插件包|*.gppkg",Multiselect=true};
         if(picker.ShowDialog(this)!=true)return;
-        var files=picker.FileNames;
+        InstallSelection(picker.FileNames);
+    }
+
+    async void InstallSelection(string[] files,MarketRelease? offer=null)
+    {
+        if(preview||installing||busy||closing||packages==null){notice.Text="安装服务暂不可用";return;}
         if(files.Length>16){notice.Text="一次最多选择 16 个包";return;}
         installing=true;
         var batch=new List<StagedPlugin>();
         try
         {
+            if(offer!=null)
+            {
+                var access=await marketAccess.CheckAsync(offer.Offer,token.Token);
+                if(access.State is not (AccessState.Free or AccessState.Owned) ||
+                    (offer.PaidSku!=null && access.State!=AccessState.Owned) || access.Expires<=DateTimeOffset.UtcNow)
+                    throw new InvalidOperationException("暂无有效授权");
+                batch.Add(await offlineMarket.StageAsync(offer,packages.Scratch,token.Token));
+                if(closing)return;
+            }
             foreach(var file in files)
             {
                 notice.Text=$"正在验证 {batch.Count+1}/{files.Length} · {Path.GetFileName(file)}";

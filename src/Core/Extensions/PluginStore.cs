@@ -16,6 +16,11 @@ public sealed class PluginStore
     public IReadOnlyCollection<Plugin> Installed=>loaded.Values;
     public string Scratch=>Path.Combine(root,"staging");
     public bool Managed(string id)=>loaded.ContainsKey(id);
+    public Func<IEnumerable<Plugin>> HistoryReader()
+    {
+        var slots=state.Entries.Where(e=>e.Value.Previous!=null).ToArray();
+        return ()=>slots.Select(e=>Open(e.Key,e.Value.Previous!));
+    }
     public bool CanRevert(string id)=>state.Entries.TryGetValue(id,out var e)&&e.Previous!=null;
     public bool Pending(Plugin p)=>loaded.GetValueOrDefault(p.Info.Id)==p && state.Entries[p.Info.Id].Pending;
     public string[] Group(string id)=>state.Entries.Where(x=>x.Value.Batch==state.Entries[id].Batch).Select(x=>x.Key).ToArray();

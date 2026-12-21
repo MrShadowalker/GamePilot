@@ -1,6 +1,7 @@
 {
   "Id": "Calendar",
   "PluginVersion": "1.0.0",
+  "ReleaseNotes": "在会话 HUD 中提供本地日历信息。",
   "Publisher": "GamePilot",
   "MinHost": "0.7.5",
   "MaxHostExclusive": "1.0.0",

@@ -55,6 +55,10 @@ flowchart LR
 
 [决策 022](decisions/022-plugin-kit.md) 将包验证和进程通信分开。src/Core/Extensions 的 PluginPolicy 统一核对 API、宿主区间与权限，PluginPackage 计算完整目录摘要并执行签名或内置索引校验。桌面发现时记录被阻止的包，启动前再次验证。tools/PluginKit 与宿主复用同一策略。内置组件从独立目录构建，索引编入桌面程序集。第三方签名使用独立公钥，授权绑定指纹和包版本内容，玩家偏好命名空间由发布者指纹与插件 ID 派生。
 
+[决策 024](decisions/024-offline-market.md) 将本机市场拆为三个边界。Core/Marketplace 的 IMarketSource 返回已验证版本与检查问题，MarketCatalog 在内存按发布者和插件聚合并核对依赖。IPackageDistributor 交付暂存包，安装前再次验证签名与预览摘要。IEntitlementProvider 预留权益检查和结算入口。离线实现拒绝付费 SKU 和结算。未来在线适配器需从可信服务绑定 SKU、版本与摘要，并在安装和运行两处验证权益。
+
+桌面 Pages/Marketplace 按需在后台读取本机归档和上一版，详情与开发者页复用同一目录。收藏与星级写入现有 SQLite 设置中的 PluginShelf，旧配置默认为空。归档单独放在应用数据目录 extensions/market/packages，市场暂存区、安装仓库和游戏数据互相独立。浏览不运行插件，不启动轮询任务。
+
 [决策 023](decisions/023-local-packages.md) 引入用户级插件仓库。Core/Extensions 中 PluginArchive 处理签名归档和受限暂存，PluginDependencies 检查升级前后的依赖图，PluginStore 维护版本目录和活动索引。Desktop/Pages/PackageInstaller 负责计划确认、权限复核与恢复提示。安装和切换只更新插件索引，首次结果由单次查询和会话两条通道反馈，内置组件仍走宿主构建索引。
 
 ## v0.5 的依赖与数据归属

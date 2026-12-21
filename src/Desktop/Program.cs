@@ -252,9 +252,21 @@ partial class Shell : Window
         else { prefs = new Preferences(); SetAppearance(false,false); }
         await Refresh(); await SyncDrives();
         selected = games.FirstOrDefault(g => g.Id == "690790")?.Id ?? games.FirstOrDefault()?.Id ?? "";
-        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "HUD 管理", "插件中心", "设置", "账号设置", "账号资料设置", "外观设置", "游戏与插件设置", "数据与存储设置", "隐私设置", "隐私统计设置", "软件更新设置", "故障外观设置", "故障首页", "故障详情", "窄屏首页", "窄屏详情" })
+        foreach (var item in new[] { "首页", "游戏库", "游戏库末页", "游戏详情", "非驾驶详情", "驾驶中心", "数据中心", "成就攻略", "本地攻略", "隐藏成就", "插件市场", "插件详情", "开发者主页", "窄屏市场", "HUD 管理", "插件中心", "设置", "账号设置", "账号资料设置", "外观设置", "游戏与插件设置", "数据与存储设置", "隐私设置", "隐私统计设置", "软件更新设置", "故障外观设置", "故障首页", "故障详情", "窄屏首页", "窄屏详情" })
         {
-            if (item.EndsWith("设置"))
+            if(item is "插件详情" or "开发者主页" or "窄屏市场")
+            {
+                ResetMarket();
+                if(item=="插件详情"){
+                    marketDetail="GamePilot/Break";
+                    prefs.PluginShelf.Rate(marketDetail,4);
+                    prefs.PluginShelf.Favorites.Add(marketDetail);
+                }
+                if(item=="开发者主页")marketPublisher="GamePilot";
+                Go("插件市场");
+                if(item=="插件详情" && !HasLabel(body,"兼容性与权限"))throw new Exception("Missing plugin details");
+            }
+            else if (item.EndsWith("设置"))
             {
                 SetAppearance(item.StartsWith("故障"),false);
                 var section=SettingsSections.FirstOrDefault(x=>item.Contains(x.Name));
