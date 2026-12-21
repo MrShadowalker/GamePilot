@@ -24,7 +24,7 @@ static class ActivityChecks
         check(Widgets.Compose(o, values) == "时间  12:00   ·   时长  01:02\n今日  60", "ordered widgets and line wrap");
         Widgets.Toggle(o, "时长"); Widgets.Toggle(o, "时间"); Widgets.Toggle(o, "今日");
         check(Widgets.Compose(o, values) == "", "hidden widgets leave no HUD");
-        var plugins = Plugins.Discover(Path.Combine(output, "catalog"));
+        var plugins = PluginFixtures.Discover(Path.Combine(output, "catalog"));
         check(plugins.Count == 2 && plugins.All(p => p.Info.Scope == "session"), "offline catalog available");
         var prefs = new Preferences { Hud = o }; prefs.Installed.Add("Calendar");
         var settings = Path.Combine(dir, "new-settings.json"); prefs.Save(settings);

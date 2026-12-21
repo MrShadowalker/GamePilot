@@ -1,5 +1,10 @@
 {
   "Id": "Session",
+  "PluginVersion": "1.0.0",
+  "Publisher": "GamePilot",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["session.read","player.preferences","signals.publish"],
   "Name": "游玩计时",
   "Description": "随游戏自动启停。显示本次识别后的游玩时长和本地时间。",
   "Api": 2,

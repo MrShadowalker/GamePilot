@@ -54,9 +54,9 @@ partial class Shell
             var enabled=sessions.Players.Read(manifest)!=null;
             Setting(manifest.Name,enabled?"已授权 · 此插件只能收到自己的代号和所选偏好":"未授权 · 继续使用默认设置",
                 ActionBtn("偏好与授权",()=>_=AccountAction(async a=>{
-                    var doc=await a.PullOptions(manifest.Id);
+                    var doc=await a.PullOptions(plugin.PreferenceId);
                     if(!closing && page=="设置" && settingsArea==SettingsArea.Account)
-                        EditOptions(a,manifest,doc);
+                        EditOptions(a,plugin,doc);
                 })));
             if(enabled)body.Children.Add(ActionBtn("撤销 "+manifest.Name+" 的授权",()=>{
                 sessions.Players.Revoke(manifest.Id);
@@ -66,8 +66,9 @@ partial class Shell
         }
     }
 
-    void EditOptions(DesktopAccount owner,Manifest manifest,PluginPreferences original)
+    void EditOptions(DesktopAccount owner,Plugin plugin,PluginPreferences original)
     {
+        var manifest=plugin.Info;
         var dialog=DrivingDialog(manifest.Name+" · 玩家偏好",out var form);
         dialog.Content=null;
         dialog.MaxHeight=SystemParameters.WorkArea.Height*0.9;
@@ -99,7 +100,7 @@ partial class Shell
             try
             {
                 var doc=await PlayerSync.Commit(original,original with{Values=values},
-                    d=>owner.PushOptions(manifest.Id,d),()=>owner.PullOptions(manifest.Id),PlayerMerge.Preferences,
+                    d=>owner.PushOptions(plugin.PreferenceId,d),()=>owner.PullOptions(plugin.PreferenceId),PlayerMerge.Preferences,
                     (key,mine,remote)=>ResolveEdit(dialog,manifest.PlayerOptions!.First(i=>i.Key==key).Title,
                         CompareText(mine.Values.GetValueOrDefault(key,"跟随默认")),CompareText(remote.Values.GetValueOrDefault(key,"跟随默认"))));
                 if(doc==null){note.Text="已取消，草稿仍保留。";return;}

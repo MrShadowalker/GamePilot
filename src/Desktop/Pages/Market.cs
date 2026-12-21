@@ -1,12 +1,12 @@
 namespace GamePilot;
 partial class Shell
 {
-    readonly List<Plugin> catalog = Plugins.Discover(Path.Combine(home, "catalog")).Where(p => p.Info.Id is "Calendar" or "Break" && p.Info.Scope == "session").ToList();
+    readonly List<Plugin> catalog;
     int marketFilter;
     void Register(Plugin p)
     {
         if (busy) { notice.Text = "正在刷新，请稍后重试"; return; }
-        if (plugins.Contains(p)) { plugins.Remove(p); prefs.Installed.Remove(p.Info.Id); }
+        if (plugins.Contains(p)) { sessions.Players.Revoke(p.Info.Id); plugins.Remove(p); prefs.Installed.Remove(p.Info.Id); }
         else if (!plugins.Any(x => x.Info.Id == p.Info.Id)) { plugins.Add(p); prefs.Installed.Add(p.Info.Id); prefs.Disabled.Remove(p.Info.Id); }
         Save(); SyncLive(); Render();
     }

@@ -1,0 +1,47 @@
+#requires -Version 7.4
+param([string]$Dotnet='dotnet')
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path "$PSScriptRoot/../..").Path
+$lab=New-Item -ItemType Directory -Path "$root/artifacts/plugin-check-$([Guid]::NewGuid().ToString('N'))"
+$kit="$root/tools/PluginKit/bin/Release/net8.0-windows/GamePilot.PluginKit.dll"
+$key="$lab/test.dpapi"
+& $Dotnet build "$root/tools/PluginKit" -c Release -v:q
+if($LASTEXITCODE){throw 'Kit build failed'}
+function Invoke-PluginTool([string[]]$Arguments,[switch]$Reject){
+    $lines=& $Dotnet $kit @Arguments 2>&1
+    if(($LASTEXITCODE -ne 0) -ne $Reject.IsPresent){throw "Unexpected $($Arguments[0]) result $lines"}
+    Write-Host "PASS $($Arguments[0]) rejected=$($Reject.IsPresent)"
+    return $lines
+}
+try {
+    $identity=Invoke-PluginTool @('keygen',$key)
+    $fingerprint=([string]$identity).Split(' ')[-1]
+    if($fingerprint -notmatch '^[0-9A-F]{64}$'){throw 'No public fingerprint'}
+    $null=Invoke-PluginTool @('keygen',$key) -Reject
+    $null=Invoke-PluginTool @('new','library','Rally','Fixture',"$lab/invalid") -Reject
+    foreach($kind in 'library','report','session'){
+        $id="Example$kind"
+        $project="$lab/src/$id"
+        $package="$lab/plugins/$id"
+        $null=Invoke-PluginTool @('new',$kind,$id,'Fixture',$project)
+        & $Dotnet publish $project -c Release -o $package --no-self-contained -v:q
+        if($LASTEXITCODE){throw "Template failed $kind"}
+        $null=Invoke-PluginTool @('check',$package)
+        $null=Invoke-PluginTool @('verify',$package) -Reject
+        $null=Invoke-PluginTool @('sign',$package,$key)
+        $info=Invoke-PluginTool @('verify',$package)
+        if($info -notcontains "Publisher SHA-256 $fingerprint"){throw 'Wrong publisher'}
+        $null=Invoke-PluginTool @('debug',$package,'other') -Reject
+        $run=Invoke-PluginTool @('debug',$package,$fingerprint)
+        if(($run[-1] | ConvertFrom-Json).Metrics.Count -ne 1){throw 'Invalid sample result'}
+        Add-Content -LiteralPath "$package/plugin.json" -Value ' '
+        $null=Invoke-PluginTool @('verify',$package) -Reject
+        $null=Invoke-PluginTool @('sign',$package,$key)
+        $null=Invoke-PluginTool @('verify',$package)
+        Set-Content -LiteralPath "$package/extra.txt" -Value 'new file'
+        $null=Invoke-PluginTool @('verify',$package) -Reject
+    }
+    Write-Host 'PASS all three templates'
+}finally{
+    if(Test-Path -LiteralPath $key){Remove-Item -LiteralPath $key}
+}

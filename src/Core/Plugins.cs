@@ -3,7 +3,13 @@ using System.Text.Json;
 using System.Text;
 using GamePilot.Sdk;
 namespace GamePilot.Core;
-public record Plugin(Manifest Info, string Binary);
+public record Plugin(Manifest Info,string Binary)
+{
+    public PluginProof? Proof {get;internal init;}
+    public string PreferenceId=>Proof?.Namespace(Info.Id)??Info.Id;
+    public bool Approved(Preferences prefs)=>Proof!=null &&
+        (Proof.Bundled || prefs.Trusted.Contains(Proof.Approval(Info.Id)));
+}
 public static class Plugins
 {
     internal static void FilterEnvironment(ProcessStartInfo start)
@@ -12,25 +18,26 @@ public static class Plugins
             || k.Equals("PGPASSWORD",StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(key);
     }
-    public static List<Plugin> Discover(string root)
+    public static List<Plugin> Discover(string root,IReadOnlyDictionary<string,string>? pins=null,
+        Action<string>? blocked=null)
     {
-        List<Plugin> list = [];
-        if (!Directory.Exists(root)) return list;
-        foreach (var dir in Directory.GetDirectories(root).Order())
+        List<Plugin> list=[];
+        if(!Directory.Exists(root))return list;
+        foreach(var dir in Directory.GetDirectories(root).Order())
         {
             try
             {
-                var file = Path.Combine(dir, "plugin.json");
-                if (!File.Exists(file)) continue;
-                var meta = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(file));
-                if (meta == null || !CapabilityPlan.Valid(meta) || meta.Id != Path.GetFileName(dir) || meta.Scope is not ("report" or "library" or "session") ||
-                   !System.Text.RegularExpressions.Regex.IsMatch(meta.Id, "^[A-Za-z][A-Za-z0-9_-]{0,47}$") || string.IsNullOrEmpty(meta.Name)) continue;
-                var binary = Path.Combine(dir, "GamePilot." + meta.Id + ".exe");
-                if (File.Exists(binary)) list.Add(new(meta, binary));
+                var package=new PluginPackage(dir);
+                var id=package.Info.Id;
+                if(id!=Path.GetFileName(dir) || PluginPolicy.Folder(id)!=Path.GetFileName(root))
+                    throw new InvalidDataException("插件安装位置与标识不一致");
+                list.Add(package.Verify(pins));
             }
-            catch (JsonException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch(Exception e) when(e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException or
+                System.Security.Cryptography.CryptographicException or ArgumentException or NotSupportedException)
+            {
+                blocked?.Invoke(Path.GetFileName(dir)+" · "+(e is InvalidDataException?e.Message:"无法读取清单或验证签名"));
+            }
         }
         return list;
     }
@@ -57,6 +64,7 @@ public static class Plugins
             }
         };
         ct.ThrowIfCancellationRequested();
+        PluginPackage.BeforeLaunch(plugin);
         FilterEnvironment(proc.StartInfo);
         proc.Start();
         using var reg = ct.Register(() => { try { proc.Kill(true); } catch { } });

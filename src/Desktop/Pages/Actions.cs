@@ -44,9 +44,16 @@ partial class Shell
         selected = g.Id;
         Go("游戏详情");
     }
+    static string PermissionText(Manifest info)=>string.Join("、",info.Permissions!.Select(p=>p switch{
+        "report.read"=>"读取训练报告路径和文件","library.read"=>"读取游戏库（无安装路径）",
+        "session.read"=>"读取当前游戏和会话","signals.publish"=>"发布声明的数据",
+        "player.preferences"=>"另行授权后读取插件玩家代号和偏好",_=>"读取 "+p
+    }));
     void Extensions()
     {
         body.Children.Add(Text("会话插件随游戏启停，数据插件按需读取。开关只控制 GamePilot 内的插件。", 14, sub)); body.Children.Add(Gap(20));
+        foreach(var issue in blockedPlugins)
+            body.Children.Add(Text("已阻止 · "+issue,13,"#FFC974"));
         var visible = plugins.Where(PluginMatches).ToList();
         foreach (var plugin in visible)
         {
@@ -58,13 +65,23 @@ partial class Shell
             var toggle = ActionBtn(active ? "停用" : "启用", () =>
             {
                 if (busy) { notice.Text = "正在刷新，请稍后重试"; return; }
-                if (active) prefs.Disabled.Add(p.Id);
+                if (active)
+                {
+                    prefs.Disabled.Add(p.Id);
+                    sessions.Players.Revoke(p.Id);
+                    prefs.Trusted.Remove(plugin.Proof!.Approval(p.Id));
+                }
                 else
                 {
-                    if (!catalog.Contains(plugin) && p.Id is not ("Rally" or "Storage" or "Session") && !prefs.Trusted.Contains(p.Id))
+                    if(!plugin.Approved(prefs))
                     {
-                        if (MessageBox.Show(this, "插件将以当前用户权限运行。仅启用你信任的程序。\n" + plugin.Binary, "启用第三方插件", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                        prefs.Trusted.Add(p.Id);
+                        var proof=plugin.Proof!;
+                        var prompt=$"{p.Name}  {p.PluginVersion} · {p.Id}\n发布者自述  {p.Publisher}\n公钥 SHA-256\n{proof.Fingerprint}\n\n"+
+                            $"声明权限  {string.Join("、",p.Permissions!)}\n{PermissionText(p)}\n\n请从发布者独立渠道核对指纹。程序以当前 Windows 用户权限运行，未使用系统沙箱。确认信任此版本？";
+                        if(MessageBox.Show(this,prompt,"信任插件包",MessageBoxButton.YesNo,MessageBoxImage.Warning,
+                            MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                        prefs.Trusted.RemoveWhere(x=>x.StartsWith("package-v1:"+p.Id+":",StringComparison.Ordinal));
+                        prefs.Trusted.Add(proof.Approval(p.Id));
                     }
                     prefs.Disabled.Remove(p.Id);
                 }
@@ -72,6 +89,12 @@ partial class Shell
             }, !active);
             if (catalog.Contains(plugin)) Append(tools, ActionBtn("卸载", () => Register(plugin)));
             Append(tools, toggle); block.Children.Add(Pair(title, tools)); block.Children.Add(Gap(6)); block.Children.Add(Text(p.Description, 13, sub)); block.Children.Add(Gap(6)); block.Children.Add(Text(Describe(p), 12, sub));
+            var proof=plugin.Proof!;
+            var safety=Text($"{p.Publisher}  ·  v{p.PluginVersion}  ·  "+(proof.Bundled?"内置完整性已核对":"签名有效 · 指纹 "+proof.Fingerprint[..12])+
+                $"  ·  宿主 ≥ {p.MinHost} 且 < {p.MaxHostExclusive}",12,sub);
+            safety.ToolTip=$"公钥  {proof.Fingerprint}\n内容  {proof.Digest}\n权限  {string.Join("、",p.Permissions!)}";
+            safety.TextWrapping=TextWrapping.Wrap;
+            block.Children.Add(Gap(6));block.Children.Add(safety);
             if (p.Api == 2)
             {
                 var capabilities = new List<string>();

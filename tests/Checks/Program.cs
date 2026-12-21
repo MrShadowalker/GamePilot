@@ -18,6 +18,7 @@ try
 {
     if (OperatingSystem.IsWindows())
     {
+        PluginPolicyChecks.Run(dir,Check);
         await UsageChecks.Run(dir,Check);
         MaintenanceTests.Run(dir,output,Check);
     }
@@ -52,7 +53,7 @@ try
     File.WriteAllText(Path.Combine(apps, "appmanifest_456.acf"), "broken");
     var games = Library.Scan(dir, loaded.Manual);
     Check(games.Count == 2 && games.First().Name == "示例", "manifest discovery and malformed input");
-    var plugins = Plugins.Discover(Path.Combine(output, "plugins"));
+    var plugins = PluginFixtures.Discover(Path.Combine(output, "plugins"));
     Check(plugins.Count == 3, "manifest discovery");
     Check(plugins.Where(p => p.Info.Scope != "session" && !loaded.Disabled.Contains(p.Info.Id)).Single().Info.Id == "Storage", "disable filter");
     var storage = plugins.First(p => p.Info.Id == "Storage");
@@ -72,7 +73,7 @@ try
     var bad = Path.Combine(dir, "bad"); Directory.CreateDirectory(bad);
     File.WriteAllText(Path.Combine(bad, "plugin.json"), JsonSerializer.Serialize(new Manifest("bad", "bad", "bad", 2, "report")));
     File.WriteAllText(Path.Combine(bad, "GamePilot.bad.exe"), "");
-    Check(Plugins.Discover(dir).Count == 0, "unsupported protocol rejected");
+    Check(PluginFixtures.Discover(dir).Count == 0, "unsupported protocol rejected");
     var session = plugins.Single(p => p.Info.Scope == "session");
     var fake = new Game("local-demo", "Demo", Environment.ProcessPath!, 0, 0, true, true);
     var same = fake with { Id = "local-other", Folder = Path.Combine(dir, Path.GetFileName(fake.Folder)) };

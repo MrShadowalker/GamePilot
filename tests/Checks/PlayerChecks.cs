@@ -43,7 +43,7 @@ internal static class PlayerChecks
             var dir=Path.Combine(root,id,"bin","Release","net8.0");
             var manifest=JsonSerializer.Deserialize<Manifest>(File.ReadAllText(Path.Combine(dir,"plugin.json")))!;
             Check(CapabilityPlan.Valid(manifest),id+" manifest");
-            return new(manifest,Path.Combine(dir,"GamePilot."+id+".exe"));
+            return PluginFixtures.Load(dir);
         }
         var storage=Load("Storage");
         var session=Load("Session");

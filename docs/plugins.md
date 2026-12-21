@@ -19,7 +19,7 @@
 - API 1 的 library 与 report 读取 Query.Player。API 2 的 session 每批读取 Snapshot.Player。API 1 持续流没有更新授权的通道，需升级为 API 2 才可声明此项。
 - Player 为空时使用默认行为。授权后通过 Player.Alias 区分当前插件下的玩家，通过 Player.Get("clock") 读取选项。不要把代号发布到公共消息总线，也不要跨账号缓存上一次的偏好。
 - 插件没有直接修改服务器资料的接口。宿主通过 GET 和 POST /api/me/plugins/{plugin}/preferences 读写。修订号为 0 表示首次创建，已有版本需匹配。服务端决定账号与代号，宿主负责按键合并和确认。已有开发库先执行 migrate。
-- 宿主按具体清单分发上下文，授权不会传给其他插件，启动插件时过滤 GP_ 前缀环境变量及 PGPASSWORD。插件仍是用户权限下的独立进程，协议隔离不等于系统沙箱。只运行可信来源的插件。
+- 第三方偏好使用公钥指纹和插件 ID 派生的独立命名空间。宿主按具体清单分发上下文，授权不会传给其他插件，启动插件时过滤 GP_ 前缀环境变量及 PGPASSWORD。插件仍是用户权限下的独立进程，协议隔离不等于系统沙箱。只运行可信来源的插件。
 
 ```csharp
 var format = batch.Player?.Get("clock") == "12h" ? "hh:mm tt" : "HH:mm";
@@ -31,11 +31,18 @@ CompetitionRule 和 PerformanceSample 用于描述同条件成绩。本地 Local
 
 ## 添加插件
 
-在应用的 plugins 文件夹创建与 Id 同名的子目录，放入 plugin.json、GamePilot.<Id>.exe 以及依赖。重启后在插件中心明确启用。第三方默认停用。Rally、Storage、Session、Calendar、Break 为内置保留名，请勿用外部程序覆盖。当前版本按 ID 保存启用状态，更新前应重新核对来源。
+请先按[离线开发指南](plugin-kit.md)生成项目、核对版本、编译、签名并验证完整目录。
+
+在应用的 plugins 文件夹创建与 Id 同名的子目录，放入 plugin.json、GamePilot.<Id>.exe 以及依赖。重启后在插件中心明确启用。第三方默认停用。Rally、Storage、Session、Calendar、Break 为内置保留名，请勿用外部程序覆盖。第三方启用授权绑定 ID、公钥指纹和包摘要。换包后重新确认，旧 ID 授权不会沿用。
 
 ```json
 {
   "Id": "Example",
+  "Publisher": "DemoStudio",
+  "PluginVersion": "1.0.0",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["library.read"],
   "Name": "游戏数量",
   "Description": "统计当前游戏库。",
   "Api": 1,
@@ -88,6 +95,11 @@ return Worker.Run(q => new Result(1, $"当前库中有 {q.Games.Length} 款游�
 ```json
 {
   "Id": "MyTimer",
+  "Publisher": "DemoStudio",
+  "PluginVersion": "1.0.0",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["session.read","signals.publish","signal.read.wellbeing.break"],
   "Name": "自定义计时",
   "Description": "显示本次游玩的分钟数",
   "Api": 2,

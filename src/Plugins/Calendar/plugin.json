@@ -1,5 +1,10 @@
 {
   "Id": "Calendar",
+  "PluginVersion": "1.0.0",
+  "Publisher": "GamePilot",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["session.read"],
   "Name": "日历时钟",
   "Description": "在 HUD 中显示本地日期和星期。",
   "Scope": "session",

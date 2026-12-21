@@ -104,8 +104,8 @@ partial class Shell
                 var id=a.Current?.Subject;
                 await a.Refresh();
                 if(id!=null && id==a.Current?.Subject)
-                    foreach(var m in plugins.Select(p=>p.Info).Where(m=>sessions.Players.Read(m)!=null).ToArray())
-                        sessions.Players.Refresh(m,await a.PullOptions(m.Id));
+                    foreach(var p in plugins.Where(p=>sessions.Players.Read(p.Info)!=null).ToArray())
+                        sessions.Players.Refresh(p.Info,await a.PullOptions(p.PreferenceId));
             },"已检查资料、会话与授权插件偏好")));
             if(user.Kind!="player")return;
             if(profile!=null)ProfileCenter(profile,user.Name!);

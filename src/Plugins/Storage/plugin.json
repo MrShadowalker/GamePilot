@@ -1,5 +1,10 @@
 {
   "Id": "Storage",
+  "PluginVersion": "1.0.0",
+  "Publisher": "GamePilot",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["library.read","player.preferences"],
   "Name": "游戏空间分析",
   "Description": "查看 Steam 库容量与占用空间最大的游戏。",
   "Api": 1,

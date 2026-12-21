@@ -45,6 +45,7 @@ public sealed class Sessions : IDisposable
             try
             {
                 ct.ThrowIfCancellationRequested();
+                PluginPackage.BeforeLaunch(p);
                 Plugins.FilterEnvironment(proc.StartInfo);
                 proc.Start();
                 using var forced = new CancellationTokenSource();

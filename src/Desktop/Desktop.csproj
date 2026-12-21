@@ -7,6 +7,7 @@
  <ItemGroup>
  <AssemblyMetadata Include="AccountOrigin" Value="$(GamePilotAccountOrigin)" Condition="'$(GamePilotAccountOrigin)' != ''" />
  <ProjectReference Include="../Core/Core.csproj"/>
+ <EmbeddedResource Include="$(PluginIndex)" LogicalName="GamePilot.PluginIndex" Condition="'$(PluginIndex)' != ''" />
  <EmbeddedResource Include="Brand/mark.svg" LogicalName="GamePilot.mark.svg" />
 
  </ItemGroup>

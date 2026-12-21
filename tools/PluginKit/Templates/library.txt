@@ -1,0 +1,3 @@
+using GamePilot.Sdk;
+
+return Worker.Run(query => new Result(1,"游戏统计",[new Metric("游戏数",query.Games.Length.ToString())]));

@@ -1,5 +1,10 @@
 {
   "Id": "Rally",
+  "PluginVersion": "1.0.0",
+  "Publisher": "GamePilot",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["report.read"],
   "Name": "Rally Pilot",
   "Description": "查看最近赛段、累计里程和完赛次数。只读连接训练报告与已结束跑次。",
   "Api": 1,

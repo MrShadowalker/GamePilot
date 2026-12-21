@@ -1,0 +1,10 @@
+using GamePilot.Sdk;
+using System.Text.Json;
+
+return Worker.Run(query =>
+{
+    if(query.Report==null || !File.Exists(query.Report))return new Result(1,"暂无训练记录",[]);
+    using var file=File.OpenRead(query.Report);
+    using var json=JsonDocument.Parse(file);
+    return new Result(1,"训练概览",[new Metric("记录数",json.RootElement.GetArrayLength().ToString())]);
+});

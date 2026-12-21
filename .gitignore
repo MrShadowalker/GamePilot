@@ -15,6 +15,7 @@ local/
 *.indexed
 
 /docs_private/
+*.dpapi
 *.pfx
 *.p12
 *.key

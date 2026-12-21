@@ -11,6 +11,11 @@ public record Result(int Api, string Summary, Metric[] Metrics);
 public record Manifest(string Id, string Name, string Description, int Api, string Scope, string[]? GameIds = null,
     string[]? Domains = null, string[]? Provides = null, string[]? Requires = null, string[]? Optional = null)
 {
+    public string? PluginVersion {get;init;}
+    public string? Publisher {get;init;}
+    public string? MinHost {get;init;}
+    public string? MaxHostExclusive {get;init;}
+    public string[]? Permissions {get;init;}
     public PlayerOption[]? PlayerOptions {get;init;}
 }
 

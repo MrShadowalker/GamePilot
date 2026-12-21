@@ -1,0 +1,9 @@
+using GamePilot.Sdk;
+
+return SnapshotWorker.Run(snapshot =>
+{
+    var clock=snapshot.Get<SessionClock>(Topics.Clock)??throw new InvalidDataException();
+    var elapsed=TimeSpan.FromMilliseconds(clock.ElapsedMs);
+    var value=elapsed.ToString(snapshot.Player?.Get("format")=="short"?@"mm\:ss":@"hh\:mm\:ss");
+    return new Reply(new Result(2,"当前会话",[new Metric("计时",value)]),[]);
+});

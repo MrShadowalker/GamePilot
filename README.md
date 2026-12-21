@@ -6,7 +6,7 @@
 
 Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记录本机游玩时长，通过会话插件和可组合 HUD 显示游戏信息。
 
-[GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugins.md)
+[GitHub](https://github.com/MrShadowalker/GamePilot) · [Gitee](https://gitee.com/Mr_Shadowalker/GamePilot) · [插件开发指南](docs/plugin-kit.md) · [通信协议](docs/plugins.md)
 
 ## v0.7.5 · 分类设置
 
@@ -37,6 +37,8 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 成就页支持筛选隐藏项、单独揭晓和再次隐藏。金色标记在揭晓后保留。本地攻略直接展开，Steam 搜攻略会打开社区搜索。
 
 [设计依据](docs/design-decisions.md) · [平台接入](docs/platforms.md) · [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
+
+开发分支使用 PluginKit 创建、校验、签名和调试第三方插件。启用前应从独立渠道核对公钥指纹，旧版未签名插件需由作者适配。使用 `./build.ps1 -Development -Preview` 可生成带内置组件索引的隔离开发构建。
 
 游戏详情页展示会话插件的依赖状态，插件中心列出能力声明。游玩计时和休息提醒使用同一个游戏会话时钟。关闭其中一个不会重置另一个的时钟。API 1 插件保持原有通信方式。
 

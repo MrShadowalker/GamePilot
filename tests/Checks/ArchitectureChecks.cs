@@ -43,8 +43,8 @@ static class ArchitectureChecks
             try { RallyReplay.Analyze(new StringReader("t,kmh,brake\n" + rows)); throw new Exception("bad recording"); }
             catch (InvalidDataException) { check(true, "reject malformed recording"); }
         }
-        var p = Plugins.Discover(Path.Combine(output, "plugins")).Single(x => x.Info.Id == "Session");
-        var b = Plugins.Discover(Path.Combine(output, "catalog")).Single(x => x.Info.Id == "Break");
+        var p = PluginFixtures.Discover(Path.Combine(output, "plugins")).Single(x => x.Info.Id == "Session");
+        var b = PluginFixtures.Discover(Path.Combine(output, "catalog")).Single(x => x.Info.Id == "Break");
         var dependent = b with { Info = b.Info with { Requires = [Topics.Clock, "activity.elapsed"], Optional = [] } };
         var game = new Game("one", "demo", "", 0, 0, true);
         var prefs = new Preferences();

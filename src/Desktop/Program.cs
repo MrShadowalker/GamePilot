@@ -87,7 +87,13 @@ partial class Shell : Window
     static readonly string local = Program.DataRoot;
     readonly LocalStore? store;
     readonly bool preview;
-    readonly List<Plugin> plugins = Plugins.Discover(Path.Combine(home, "plugins"));
+    readonly List<Plugin> plugins;
+    readonly List<string> blockedPlugins=[];
+    static Dictionary<string,string> BuiltinIndex()
+    {
+        using var stream=typeof(Shell).Assembly.GetManifestResourceStream("GamePilot.PluginIndex");
+        return stream==null?new():System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(stream)??new();
+    }
     readonly Dictionary<string, Result> results = [];
     readonly ArtworkCache images = new();
     readonly StackPanel nav = new(), body = new();
@@ -103,6 +109,9 @@ partial class Shell : Window
     public Shell(bool test)
     {
         preview = test;
+        var pins=BuiltinIndex();
+        plugins=Plugins.Discover(Path.Combine(home,"plugins"),pins,blockedPlugins.Add);
+        catalog=Plugins.Discover(Path.Combine(home,"catalog"),pins,blockedPlugins.Add);
         Title = "GamePilot"; Background = Brush(bg); Foreground = Brush(fg); FontFamily = ChineseFace;
         Width = Math.Min(1320, SystemParameters.WorkArea.Width * .94); Height = Math.Min(900, SystemParameters.WorkArea.Height * .94);
         MinWidth = 960; MinHeight = 640; WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -194,7 +203,7 @@ partial class Shell : Window
     void Save() { if (preview) return; try { store!.Save(prefs); } catch (Exception e) { Error("未能保存偏好设置", e); } }
     void Error(string message, Exception e) { if (!preview) MessageBox.Show(this, message + "\n" + e.Message, "GamePilot", MessageBoxButton.OK, MessageBoxImage.Warning); }
     void Go(string name) { bool changed = page != name; page = name; screen.ScrollToTop(); Render(); if (changed) EnterPage(); if (name == "驾驶中心" && !preview) _ = SyncDrives(); }
-    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && (catalog.Contains(p) || p.Info.Id == "Rally" || p.Info.Id is "Storage" or "Session" || prefs.Trusted.Contains(p.Info.Id));
+    bool On(Plugin p) => !prefs.Disabled.Contains(p.Info.Id) && p.Approved(prefs);
     DateTime reportStamp;
     DateTime LastReport() { try { return File.GetLastWriteTimeUtc(Path.Combine(prefs.ReportFolder, "runs.json")); } catch { return DateTime.MinValue; } }
     async Task Refresh()

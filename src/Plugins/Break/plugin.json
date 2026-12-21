@@ -1,5 +1,10 @@
 {
   "Id": "Break",
+  "PluginVersion": "1.0.0",
+  "Publisher": "GamePilot",
+  "MinHost": "0.7.5",
+  "MaxHostExclusive": "1.0.0",
+  "Permissions": ["session.read","player.preferences","signals.publish","signal.read.activity.elapsed"],
   "Name": "休息提醒",
   "Description": "默认每游玩 45 分钟提醒休息 5 分钟，循环显示倒计时。",
   "Scope": "session",
