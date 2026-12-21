@@ -1,6 +1,7 @@
 # 产品与工程讨论索引
 
-- [013 · 本机上报与运营看板](013-analytics-server.md) · SDK、Server 和 Console 已本地联调，生产数据库待决策
+- [014 · PostgreSQL 服务端存储](014-postgresql.md) · 本机迁移、并发、备份及恢复验证
+- [013 · 本机上报与运营看板](013-analytics-server.md) · SDK、Server 和 Console 已本地联调，选型见 014
 
 - [012 · 可选的产品使用统计](012-usage.md) · 本地阶段已实现，联网待评审
 

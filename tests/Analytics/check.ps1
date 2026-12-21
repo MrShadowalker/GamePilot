@@ -16,6 +16,7 @@ $test="$root/tests/Analytics/bin/Release/net8.0/Analytics.dll"
 function Start-LocalTestHost {
     $spec=[Diagnostics.ProcessStartInfo]::new($Dotnet,('"{0}" --test-host' -f $server))
     $spec.WorkingDirectory=$folder.FullName
+    $spec.Environment['GP_STORAGE']='sqlite'
     $spec.UseShellExecute=$false
     $spec.CreateNoWindow=$true
     $spec.RedirectStandardInput=$true
@@ -24,7 +25,7 @@ function Start-LocalTestHost {
         if($proc.HasExited){throw 'Test host failed. Check port 5187.'}
         try{
             $health=Invoke-RestMethod http://127.0.0.1:5187/api/health -TimeoutSec 2 -NoProxy
-            if($health.service -eq 'GamePilot.Server' -and !$proc.HasExited){return $proc}
+            if($health.service -eq 'GamePilot.Server' -and $health.storage -eq 'sqlite' -and !$proc.HasExited){return $proc}
         }catch{}
         Start-Sleep -Milliseconds 100
     }

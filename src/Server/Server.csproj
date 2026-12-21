@@ -4,6 +4,8 @@
     <RootNamespace>GamePilot.Server</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Npgsql" Version="8.0.9" />
+    <EmbeddedResource Include="Storage/Postgres/**/*.sql" />
     <Compile Include="../Core/Analytics/Protocol.cs" Link="Analytics/Protocol.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.22" />
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />

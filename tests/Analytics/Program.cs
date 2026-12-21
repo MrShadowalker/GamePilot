@@ -41,6 +41,19 @@ if(args.SequenceEqual(new[]{"--demo"}))
     Console.WriteLine($"Demo delivered {count} daily snapshots");
     return;
 }
+if(args.SequenceEqual(new[]{"--race"}))
+{
+    var upload=new UsageUpload(1,Guid.NewGuid(),"0.7.4",new(today,[new("guide.read",true,true,true,Failure.None)]),1);
+    await Task.WhenAll(Enumerable.Range(0,24).Select(async i=>{
+        long revision=1+(i*7)%24;
+        using var res=await client.PostAsJsonAsync("api/v1/lab/days",upload with { Revision=revision });
+        res.EnsureSuccessStatusCode();
+        var result=(await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("result").GetString();
+        if(result!="saved" && (revision==24 || result!="stale")) throw new Exception("Unexpected concurrent result");
+    }));
+    Console.WriteLine("PASS 24 concurrent revisions");
+    return;
+}
 if(!args.SequenceEqual(new[]{"--test"})) throw new ArgumentException("Use --test with an empty isolated server or --demo");
 int n=0;
 void Check(bool ok,string label)

@@ -82,12 +82,14 @@ src/Desktop               调试入口、空闲检查、显式授权
   └─ src/Core/Analytics   事件约束、内存会话、回环 HTTP 客户端
            ↓ POST
 src/Server                协议验证、修订检查、存储与汇总
-  └─ Analytics            IUsageRepository → LocalRepository → SQLite
+  └─ Storage              IUsageRepository
+     ├─ Postgres          PostgresRepository → PostgreSQL
+     └─ 兼容路径           LocalRepository → SQLite
            ↑ GET
 src/Console               Vue 3 + TypeScript 运营看板
 tests/Analytics           临时服务与接口集成测试
 ```
 
-SDK 和服务端共享 Protocol.cs 的纯数据契约，Server 以链接源文件方式编译，避免引入桌面游戏库、插件和驱动依赖。服务端同源托管看板的构建产物，桌面客户端不托管进程。联调客户端仅持有本次主动授权后产生的日汇总，不读取旧统计文件。服务端根据来源隔离样本，以事务处理修订，再由 Insights 按窗口去重。开发端口和本机保留规则见[联调说明](analytics.md)。
+SDK 和服务端共享 Protocol.cs 的纯数据契约，Server 以链接源文件方式编译，避免引入桌面游戏库、插件和驱动依赖。服务端同源托管看板的构建产物，桌面客户端不托管进程。联调客户端仅持有本次主动授权后产生的日汇总，不读取旧统计文件。服务端根据来源隔离样本，以事务处理修订，由 PostgreSQL 的 Overview.sql 或 SQLite 的 Insights 按窗口去重。开发端口和本机保留规则见[联调说明](analytics.md)。
 
-生产适配器须在目标数据库事务内保证条件更新和唯一约束，不能依赖单实例进程锁。当前聚合会读取整个时间窗，生产阶段需依据容量测试选择服务端聚合和预计算策略。[数据库选型](decisions/013-analytics-server.md)尚未确定。
+[决策 014](decisions/014-postgresql.md) 选定 PostgreSQL。主键和条件更新在数据库事务内处理并发修订。一次查询返回同一快照的周期、趋势、功能与版本数据。结构升级由独立命令执行，HTTP 进程只校验结构历史。迁移和逻辑备份不依赖桌面进程，操作步骤见[恢复手册](postgresql.md)。

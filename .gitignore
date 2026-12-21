@@ -21,5 +21,11 @@ local/
 *.pem
 *.sqlite*
 *.gpbackup
+*.dump
+*.dump.json
+*.partial.json
+*.dump.*.partial
+.env
+.env.local
 /src/Console/node_modules/
 /src/Server/wwwroot/

@@ -8,12 +8,12 @@ internal static class Rules
     public static bool VersionValid(string? value)=>value is { Length:>=5 and <=24 } &&
         Version.TryParse(value,out var v) && v.Build>=0 && v.ToString()==value;
 
-    public static bool Valid(string source,UsageUpload? upload,DateOnly today)
+    public static bool Valid(string source,UsageUpload? upload,DateOnly today,bool importing=false)
     {
         if(source is not ("demo" or "lab") || upload is not { Schema:1,Revision:>0,Snapshot.Items.Count:>=1 and <=8 } ||
            upload.Installation==Guid.Empty || !VersionValid(upload.Version)) return false;
         var day=upload.Snapshot;
-        if(day.Day>today || day.Day<today.AddDays(source=="demo"?-29:-6)) return false;
+        if(day.Day>today || day.Day<today.AddDays(source=="demo" || importing ? -29 : -6)) return false;
         var keys=new HashSet<string>();
         foreach(var item in day.Items)
             if(item==null || !UsageKeys.All.Contains(item.Key) || !keys.Add(item.Key) || !item.Eligible ||
@@ -22,15 +22,18 @@ internal static class Rules
     }
 }
 
-internal interface IUsageRepository
-{
-    void Prune(DateOnly today);
-    string Save(string source,UsageUpload value,DateOnly today);
-    IReadOnlyList<UsageUpload> Window(string source,DateOnly today,int days);
-}
-
 internal sealed class LocalRepository : IUsageRepository
 {
+    public ValueTask PruneAsync(DateOnly today,CancellationToken token)
+    {
+        Prune(today);
+        return ValueTask.CompletedTask;
+    }
+    public ValueTask<string> SaveAsync(string source,UsageUpload value,DateOnly today,CancellationToken token)
+        =>ValueTask.FromResult(Save(source,value,today));
+    public ValueTask<object> OverviewAsync(string source,DateOnly today,int days,string? version,CancellationToken token)
+        =>ValueTask.FromResult(Insights.Read(Window(source,today,days),today,days,version));
+
     readonly string connection;
     readonly object gate=new();
     int lastPrune=-1;
