@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);local/**;**/*.mail;**/*.pfx;**/*.env;**/*.pem;**/*.key</DefaultItemExcludes>
     <AssemblyName>GamePilot.Server</AssemblyName>
     <RootNamespace>GamePilot.Server</RootNamespace>
   </PropertyGroup>

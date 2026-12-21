@@ -77,9 +77,11 @@ Launcher 独立编译共享的 InstallState，先判断试启动是否完成，�
 
 ## Analytics 本机联调
 
+[决策 018](decisions/018-web-identity.md) 将邮箱凭证、浏览器会话和设备授权分开。浏览器使用服务端会话与 HttpOnly Cookie，邮件验证在写入账号之前完成。重置密码在同一事务中消费凭证并撤销旧会话和设备。默认只写本地测试邮件。独立的[阿里云配置](aliyun.md)使用私网 RDS、域名验证及 STARTTLS，禁止 Basic 登录和本机归档命令。
+
 [决策 017](decisions/017-account-console.md) 按登录角色提供三种入口。AccountAccess 验证账号，Operations 限制管理操作，数据库函数在一个事务中校验账号版本、更新玩家状态并记录操作者。设备授权与统计数据保持分离。
 
-[身份与恢复决策](decisions/016-identity-recovery.md) 将 Console 运营账号、玩家账号、设备上报令牌和数据库角色分开。Kestrel 仅监听回环 HTTPS。运行进程持有 gp_runtime，按请求验证身份。PostgreSQL 的 gp_identity 独立于 gamepilot 日汇总表。逻辑归档只导出 gamepilot。物理恢复后校验时间线，审核身份后方可启用。迁移、逻辑备份调度和物理备份分别在独立进程执行。逻辑归档按数据库轮换，物理恢复在新目录重放连续 WAL。桌面程序不启动维护服务。
+[身份与恢复决策](decisions/016-identity-recovery.md) 将 Console 运营账号、玩家账号、设备上报令牌和数据库角色分开。Kestrel 仅监听回环 HTTPS。运行进程持有 gp_runtime，按请求验证身份。PostgreSQL 的 gp_identity 独立于 gamepilot 日汇总表。逻辑归档只导出 gamepilot。自管物理恢复后校验时间线，托管恢复需主动更换恢复标记，审核身份后方可启用。迁移、逻辑备份调度和物理备份分别在独立进程执行。逻辑归档按数据库轮换，物理恢复在新目录重放连续 WAL。桌面程序不启动维护服务。
 
 ```text
 src/Desktop               调试入口、空闲检查、显式授权

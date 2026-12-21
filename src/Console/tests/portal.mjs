@@ -11,6 +11,9 @@ async function login(username,password){
   page.on('pageerror',e=>errors.push(e.message))
   page.setDefaultTimeout(8000)
   await page.goto(origin)
+  await page.getByLabel('账号或邮箱').fill(username)
+  await page.getByLabel('密码',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'登录',exact:true}).click()
   return page
 }
 async function layout(page,name){

@@ -1,0 +1,26 @@
+[Unit]
+Description=GamePilot Server and Console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gamepilot
+Group=gamepilot
+WorkingDirectory=/opt/gamepilot
+EnvironmentFile=/etc/gamepilot/server.runtime.env
+ExecStartPre=/usr/bin/dotnet /opt/gamepilot/GamePilot.Server.dll preflight
+ExecStart=/usr/bin/dotnet /opt/gamepilot/GamePilot.Server.dll
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+UMask=0077
+LimitCORE=0
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

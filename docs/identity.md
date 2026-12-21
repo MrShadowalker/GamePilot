@@ -16,6 +16,16 @@ $public.Sha256
 
 生成器不覆盖已有文件，证书有效期 30 天。私钥和口令留在服务端，限制目录访问。独立调试客户端默认验证系统信任链。自签名测试时通过可信渠道取得上述 SHA-256 指纹，客户端设置 GP_TLS_SHA256，仍验证地址和有效期。轮换证书后更新指纹并重启调试进程。浏览器不读取此变量。
 
+## 玩家注册、登录与密码找回
+
+已有开发库先用 gp_owner 再次执行 migrate，并构建新版 Console。浏览器打开 [HTTPS 入口](https://127.0.0.1:5187/)，选择注册账号。先提交邮箱，再通过邮件链接设置用户名和 16 至 128 个字符的密码。只允许注册 player。登录支持用户名或已验证的邮箱。忘记密码时输入已验证的玩家邮箱，通过邮件链接设置新密码。所有旧浏览器会话和设备授权随重置失效，需重新登录和授权。未绑定邮箱的命令行账号及管理账号由维护人员重置。
+
+本机默认将测试邮件写入服务工作目录的 local/mail，也可通过 GP_MAIL_DIR 指定私有目录，禁止放到静态站点中。只使用合成地址，不发送外部邮件。收到邮件后在可信浏览器打开其中的链接，勿将含凭证的邮件或链接转发、截图或提交到仓库。测试邮件过期后在后续投递时清理。云端设置见[预发布检查](aliyun.md)。
+
+- 注册和重置链接按用途隔离，15 分钟有效，仅能成功使用一次。链接凭证位于 URL 片段，页面读取后清除片段，数据库只保存摘要。同一邮箱同一用途 60 秒内不重复发信。提交成功只表示已接收请求。未注册邮箱的找回请求返回相同提示。
+- 登录管理显示当前和其他会话的登录时间与活动时间，支持结束其他会话及退出当前登录。Cookie 启用 Secure、HttpOnly 和 SameSite Strict。空闲 30 分钟或累计 7 天后失效。登录时清理过期会话及超过最近 10 条的旧记录。退出浏览器登录不撤销设备令牌。
+- POST /api/auth/email、complete、login 和 logout 使用 JSON 或空请求体，并要求 X-GamePilot-Local 请求头为 1。GET /api/auth/status 返回当前会话身份或空值。GET /api/me/sessions 和 DELETE /api/me/sessions/{id} 仅能操作自己的会话。请求来源必须与配置匹配。账号限流返回 429。
+
 ## PostgreSQL 账号
 
 按[数据库手册](postgresql.md)准备好 gp_owner、库名、工具路径和 $server。已有库也要先执行 migrate，创建独立 gp_identity 结构及权限。用户名为 3 到 32 位小写字母、数字、下划线或短横线，以字母开头。密码为 16 到 128 位可打印 ASCII，不能含空格。通过标准输入传入，不写入命令参数。
@@ -27,9 +37,9 @@ Read-Host 'Player password' -MaskInput | dotnet $server account create driver pl
 Read-Host 'Admin password' -MaskInput | dotnet $server account create manager admin
 ```
 
-运行终端使用 GP_STORAGE=postgres、gp_runtime 及其专用密码、上述 PFX 配置，执行 `dotnet $server`。浏览器使用 analyst 及对应密码访问看板。Basic 凭据由浏览器缓存，建议使用独立隐私窗口并在结束后关闭。只有 GET /api/health 允许匿名访问。单进程每分钟最多接受 120 次 Basic 校验，限流时返回 429。
+运行终端使用 GP_STORAGE=postgres、gp_runtime 及其专用密码、上述 PFX 配置，执行 `dotnet $server`。浏览器使用 analyst 及对应密码访问看板。浏览器使用会话登录。仅本地开发工具保留 Basic 兼容。单进程每分钟最多接受 120 次登录、凭证完成与 Basic 校验，另设每分钟 30 次邮件请求限制。
 
-在独立管理终端用 gp_owner 维护账号。下列命令按需单独执行。停用或重置会同时撤销该用户全部设备。重新启用后需重新签发。账号只能由管理员创建，未提供公开注册或邮件找回。
+在独立管理终端用 gp_owner 维护账号。下列命令按需单独执行。停用或重置会同时撤销该用户全部设备。重新启用后需重新签发。此命令行流程独立于玩家邮箱注册。
 
 ```powershell
 dotnet $server account disable driver
@@ -39,7 +49,7 @@ dotnet $server account enable driver
 
 ## 浏览器入口
 
-更新已有开发库时重新运行 migrate 并重新构建 Console。服务启动后访问 [本机 HTTPS 入口](https://127.0.0.1:5187/)。不同账号测试使用独立浏览器上下文，避免复用 Basic 凭据。
+更新已有开发库时重新运行 migrate 并重新构建 Console。服务启动后访问 [本机 HTTPS 入口](https://127.0.0.1:5187/)。不同账号测试使用独立浏览器上下文，避免复用已有会话。
 
 | 角色 | 登录后页面 | 操作 |
 |---|---|---|
@@ -71,7 +81,7 @@ Remove-Item Env:GP_INGEST_KEY -ErrorAction SilentlyContinue
 | POST /api/me/devices | 玩家提交 label 和 days，1 到 90 天，只返回一次明文令牌 |
 | DELETE /api/me/devices/{id} | 撤销自己的设备，跨账号和不存在的编号均返回 404 |
 
-管理写入要求 X-GamePilot-Local 请求头为 1。账号使用 HTTPS Basic，设备使用 Bearer。服务端只保存高熵随机令牌的摘要，每次上报查库。撤销生效后后续请求遭拒，已受理请求可能完成。令牌可复制，不提供硬件绑定。按日统计不写入用户名或设备管理编号。上报数据仍是开发调试样本。
+管理写入要求 X-GamePilot-Local 请求头为 1。本机命令行工具使用 HTTPS Basic，浏览器使用会话 Cookie，设备使用 Bearer。服务端只保存高熵随机令牌的摘要，每次上报查库。撤销生效后后续请求遭拒，已受理请求可能完成。令牌可复制，不提供硬件绑定。按日统计不写入用户名或设备管理编号。上报数据仍是开发调试样本。
 
 ## 恢复隔离
 

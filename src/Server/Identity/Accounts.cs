@@ -11,8 +11,8 @@ internal static class Accounts
 
     public static async Task CheckTimelineAsync(NpgsqlDataSource db)
     {
-        await using var cmd=db.CreateCommand("""
-            SELECT timeline=left(pg_walfile_name(pg_current_wal_lsn()),8) FROM gp_identity.binding
+        await using var cmd=db.CreateCommand($"""
+            SELECT timeline={Deployment.TimelineSql} FROM gp_identity.binding
             """);
         if(await cmd.ExecuteScalarAsync() is not true)
             throw new InvalidOperationException("Identity review required after physical recovery");
@@ -22,12 +22,14 @@ internal static class Accounts
     {
         await using var con=await db.OpenConnectionAsync();
         await using var tx=await con.BeginTransactionAsync();
-        await using var cmd=new NpgsqlCommand("""
-            UPDATE gp_identity.binding SET timeline=left(pg_walfile_name(pg_current_wal_lsn()),8)
-            WHERE timeline<>left(pg_walfile_name(pg_current_wal_lsn()),8)
+        await using var cmd=new NpgsqlCommand($"""
+            UPDATE gp_identity.binding SET timeline={Deployment.TimelineSql}
+            WHERE timeline<>{Deployment.TimelineSql}
             """,con,tx);
         if(await cmd.ExecuteNonQueryAsync()!=1) throw new InvalidOperationException("Not a restored timeline");
         cmd.CommandText="""
+            DELETE FROM gp_identity.sessions;
+            DELETE FROM gp_identity.challenges;
             UPDATE gp_identity.accounts SET enabled=false,password_hash='',generation=generation+1;
             UPDATE gp_identity.devices SET revoked=now() WHERE revoked IS NULL;
             """;

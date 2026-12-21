@@ -42,6 +42,8 @@ function Use-Server([scriptblock]$Action){
         $spec.Environment['GP_PG_PASSWORD']=$roles.gp_runtime
         foreach($name in 'GP_VIEW_KEY','GP_INGEST_KEY','PGPASSWORD'){[void]$spec.Environment.Remove($name)}
     }
+    $spec.Environment['GP_MAIL_DIR']="$work/mail"
+    $spec.Environment['GP_PROFILE']='local'
     $spec.WorkingDirectory=$work.FullName
     $spec.UseShellExecute=$false
     $spec.CreateNoWindow=$true
@@ -76,7 +78,7 @@ function Test-Dashboards([switch]$Record){
     }
 }
 $previous=@{}
-foreach($key in 'GP_PHYSICAL_PASSWORD','GP_STORAGE','GP_VIEW_KEY','GP_INGEST_KEY','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
+foreach($key in 'GP_PROFILE','GP_PHYSICAL_PASSWORD','GP_STORAGE','GP_VIEW_KEY','GP_INGEST_KEY','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
     $previous[$key]=[Environment]::GetEnvironmentVariable($key)
 }
 $started=$false
@@ -156,6 +158,7 @@ basic_archive.archive_directory = '$walPath'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
     Use-Server {
         Test-Accounts
+        . "$PSScriptRoot/expiry.ps1"
         & $Dotnet $test --test
         if($LASTEXITCODE){throw 'PostgreSQL API failed'}
     }
@@ -227,6 +230,10 @@ basic_archive.archive_directory = '$walPath'
             if($LASTEXITCODE){throw 'Demo failed'}
             & node "$root/src/Console/tests/overview.mjs" "$root/artifacts/postgres-preview"
             if($LASTEXITCODE){throw 'Browser check failed'}
+            & node "$root/src/Console/tests/auth.mjs" "$work/mail" "$root/artifacts/portal-preview"
+            if($LASTEXITCODE){throw 'Sign-in test failed'}
+            Assert-Result ((Read-Sql "SELECT count(*) FROM gp_identity.devices WHERE account='roadtrip' AND revoked IS NULL") -eq 0) 'reset revoked issued devices'
+            Assert-Result ((Read-Sql "SELECT count(*) FROM gp_identity.sessions WHERE account='roadtrip'") -eq 0) 'logout removed current session'
             $admin=Get-Basic manager $managerPassword
             $path='/api/admin/players'
             $blocked=@{name='player';generation=1;action='disable'}

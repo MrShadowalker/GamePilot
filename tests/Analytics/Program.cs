@@ -76,7 +76,8 @@ async Task Expect(object input,HttpStatusCode code,string? result=null)
 }
 using(var anonymous=new HttpClient(LocalTls.Handler()) { BaseAddress=client.BaseAddress })
 {
-    Check((await anonymous.GetAsync("/")).StatusCode==HttpStatusCode.Unauthorized,"console requires login");
+    var rootStatus=(await anonymous.GetAsync("/")).StatusCode;
+    Check(rootStatus==(Environment.GetEnvironmentVariable("GP_STORAGE")=="postgres"?HttpStatusCode.NotFound:HttpStatusCode.Unauthorized),"only public sign-in shell allowed");
     Check((await anonymous.GetAsync("api/v1/lab/overview?days=7")).StatusCode==HttpStatusCode.Unauthorized,"anonymous read denied");
     Check((await anonymous.PostAsJsonAsync("api/v1/lab/days",new {})).StatusCode==HttpStatusCode.Unauthorized,"anonymous write denied");
     Check((await client.GetAsync("api/v1/lab/overview?days=7")).StatusCode==HttpStatusCode.Unauthorized,"ingest cannot read");

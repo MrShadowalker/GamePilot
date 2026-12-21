@@ -23,6 +23,9 @@ local/
 *.gpbackup
 *.dump
 *.dump.json
+gp-*.mail
+*.runtime.env
+*.owner.env
 *.partial.json
 *.dump.*.partial
 .env

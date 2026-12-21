@@ -15,14 +15,18 @@ internal static class DatabaseTools
            !Regex.IsMatch(user,@"\A[a-z_][a-z0-9_]{0,62}\z") ||
            !int.TryParse(Required("GP_PG_PORT"),out int port) || port is <1 or >65535)
             throw new InvalidDataException();
-        return new() {
+        var cfg=new NpgsqlConnectionStringBuilder {
             Host="127.0.0.1",Port=port,Database=database,Username=user,Password=Required("GP_PG_PASSWORD"),
             MaxPoolSize=12,Timeout=5,CommandTimeout=60,ApplicationName="GamePilot.Local"
         };
+        Deployment.Configure(cfg);
+        return cfg;
     }
 
     public static async Task RunAsync(string[] args)
     {
+        if(Deployment.Cloud && args[0] is not ("account" or "migrate"))
+            throw new InvalidOperationException("Local maintenance command only");
         var config=Config();
         await using var db=NpgsqlDataSource.Create(config.ConnectionString);
         await AccessPolicy.RequireAsync(db,args[0] is "backup" or "schedule" ? "gp_backup":"gp_owner");

@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 
 using Npgsql;
 
-if(args.Length>0 && !args.SequenceEqual(new[]{"--test-host"}))
+bool preflight=args is ["preflight"];
+if(!preflight && args.Length>0 && !args.SequenceEqual(new[]{"--test-host"}))
 {
     try { await DatabaseTools.RunAsync(args); }
     catch(Exception e)
@@ -16,12 +17,31 @@ if(args.Length>0 && !args.SequenceEqual(new[]{"--test-host"}))
     return;
 }
 
-using var certificate=new System.Security.Cryptography.X509Certificates.X509Certificate2(
+System.Security.Cryptography.X509Certificates.X509Certificate2 LoadCertificate()
+{
+    var cert=new System.Security.Cryptography.X509Certificates.X509Certificate2(
     DatabaseTools.Env("GP_TLS_PFX")??throw new InvalidOperationException("GP_TLS_PFX required"),
     DatabaseTools.Env("GP_TLS_PASSWORD")??throw new InvalidOperationException("GP_TLS_PASSWORD required"),
     System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.DefaultKeySet);
-if(!certificate.HasPrivateKey || DateTime.Now<certificate.NotBefore || DateTime.Now>=certificate.NotAfter)
-    throw new InvalidOperationException("Invalid server certificate");
+    if(!cert.HasPrivateKey || DateTime.Now<cert.NotBefore || DateTime.Now>=cert.NotAfter)
+        throw new InvalidOperationException("Invalid server certificate");
+    Deployment.CheckRuntime(cert);
+    return cert;
+}
+System.Security.Cryptography.X509Certificates.X509Certificate2 certificate;
+try{certificate=LoadCertificate();}
+catch(Exception e){
+    Console.Error.WriteLine($"Invalid TLS or deployment configuration ({e.GetType().Name}).");
+    Environment.ExitCode=1;
+    return;
+}
+using var certificateLifetime=certificate;
+var origin=Deployment.Origin;
+if(preflight)
+{
+    Console.WriteLine(Deployment.Cloud?"PASS aliyun runtime preflight (offline, VerifyFull, STARTTLS)":"PASS local TLS configuration");
+    return;
+}
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions { Args=[] });
 builder.Configuration.Sources.Clear();
 builder.Logging.ClearProviders();
@@ -34,6 +54,8 @@ builder.Services.ConfigureHttpJsonOptions(o=>{
     o.SerializerOptions.NumberHandling=JsonNumberHandling.Strict;
     o.SerializerOptions.PropertyNameCaseInsensitive=false;
 });
+builder.Services.AddSingleton<MailDelivery>();
+builder.Services.AddHostedService(sp=>sp.GetRequiredService<MailDelivery>());
 var app=builder.Build();
 DateOnly Today()=>DateOnly.FromDateTime(DateTime.UtcNow);
 var provider=DatabaseTools.Env("GP_STORAGE") ?? "sqlite";
@@ -73,12 +95,13 @@ catch(Exception e)
 }
 app.Use(async (context,next)=>{
     var request=context.Request;
-    if(request.Host.Value!="127.0.0.1:5187" ||
-        (request.Headers.TryGetValue("Origin",out var origin) && origin!="https://127.0.0.1:5187"))
+    if("https://"+request.Host.Value!=origin ||
+        (request.Headers.TryGetValue("Origin",out var sourceOrigin) && sourceOrigin!=origin))
     {
         context.Response.StatusCode=403;
         return;
     }
+    context.Response.Headers["Referrer-Policy"]="no-referrer";
     context.Response.Headers.CacheControl="no-store";
     context.Response.Headers.ContentSecurityPolicy="default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'";
     context.Response.Headers.XContentTypeOptions="nosniff";
@@ -105,7 +128,7 @@ app.MapGet("/api/v1/{source}/overview",async (string source,int days,string? ver
     var today=Today();
     return Results.Ok(await data.OverviewAsync(source,today,days,version,token));
 });
-Console.WriteLine("GamePilot Console  https://127.0.0.1:5187/  (local only)");
+Console.WriteLine($"GamePilot Console  {origin}/");
 if(args.SequenceEqual(new[]{"--test-host"}))
 {
     await app.StartAsync();

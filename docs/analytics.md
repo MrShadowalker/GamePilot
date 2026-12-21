@@ -1,6 +1,6 @@
 # GamePilot Server 与 Console 本机联调
 
-仅供单用户 Windows 开发机使用。服务与看板同源，只使用 IPv4 回环地址。除健康检查外，所有请求均要求[本机认证](server-operations.md)。勿开放端口、反向代理、映射公网或放入真实用户数据。桌面默认启动不发送，原有本地统计不受影响。
+仅供单用户 Windows 开发机使用。服务与看板同源，只使用 IPv4 回环地址。PostgreSQL 登录页、会话状态、注册及找回入口允许匿名访问，业务数据要求[身份验证](identity.md)。勿开放端口、反向代理、映射公网或放入真实用户数据。桌面默认启动不发送，原有本地统计不受影响。
 
 服务端选用 [PostgreSQL](postgresql.md)。以下快速验证使用独立 SQLite 基线，日常联调未指定 GP_STORAGE 时保留 SQLite 行为。两种存储共用同一套 HTTPS 统计接口。
 

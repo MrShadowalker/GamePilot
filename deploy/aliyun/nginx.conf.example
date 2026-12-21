@@ -1,0 +1,27 @@
+# Include in the nginx http context. Replace the example domain and certificate paths.
+limit_req_zone $binary_remote_addr zone=gp_identity:10m rate=12r/m;
+server {
+    listen 443 ssl;
+    server_name portal.example.invalid;
+    ssl_certificate /etc/nginx/gamepilot/fullchain.pem;
+    ssl_certificate_key /etc/nginx/gamepilot/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 8k;
+    access_log off;
+    if ($host != portal.example.invalid) { return 444; }
+    proxy_set_header Host $host;
+    proxy_ssl_verify on;
+    proxy_ssl_server_name on;
+    proxy_ssl_name $host;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 3;
+    proxy_cache off;
+    location ~* ^/api/auth/(login|email|complete)/?$ {
+        limit_req zone=gp_identity burst=6 nodelay;
+        limit_req_status 429;
+        proxy_pass https://127.0.0.1:5187;
+    }
+    location / {
+        proxy_pass https://127.0.0.1:5187;
+    }
+}

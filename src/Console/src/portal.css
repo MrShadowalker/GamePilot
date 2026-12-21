@@ -1,4 +1,12 @@
 .gp-profile,.gp-actions,.gp-title,.gp-row,.gp-filter,.gp-counts{display:flex;align-items:center;gap:12px}
+.portal.auth{max-width:452px;margin:0 auto;padding-top:clamp(32px,10vh,120px)}
+.auth h1{margin:28px 0 20px}.auth button.primary{width:100%;padding:12px;font-weight:700}
+.auth .gp-actions{margin-top:14px;justify-content:space-between}
+.auth .gp-actions button{border:none;background:transparent;color:var(--muted)}
+.portal dialog.sessions{width:min(540px,94vw);max-width:94vw;max-height:85vh}
+.sessions>.danger{margin-top:22px}
+nav .portal:has(dialog){padding:0;width:0;margin:0;display:contents}
+nav:has(.gp-link){flex-wrap:wrap;height:auto;min-height:70px;padding:10px 0;gap:8px}
 .gp-nav{gap:16px}.gp-profile{margin-left:auto;overflow-wrap:anywhere}
 .gp-title{justify-content:space-between;flex-wrap:wrap}
 .portal{max-width:1150px;padding-top:54px}

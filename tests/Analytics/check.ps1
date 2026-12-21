@@ -17,6 +17,8 @@ function Start-LocalTestHost {
     $spec=[Diagnostics.ProcessStartInfo]::new($Dotnet,('"{0}" --test-host' -f $server))
     $spec.WorkingDirectory=$folder.FullName
     $spec.Environment['GP_STORAGE']='sqlite'
+    $spec.Environment['GP_PROFILE']='local'
+    $spec.Environment['GP_MAIL_DIR']="$folder/mail"
     $spec.UseShellExecute=$false
     $spec.CreateNoWindow=$true
     $spec.RedirectStandardInput=$true

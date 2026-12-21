@@ -12,6 +12,11 @@ try {
   page.setDefaultTimeout(5000)
   page.on('response',r=>{if(r.status()===404)errors.push('missing: '+r.url())})
   await page.goto('https://127.0.0.1:5187/')
+  if(process.env.GP_STORAGE==='postgres'){
+    await page.getByLabel('账号或邮箱').fill('viewer')
+    await page.getByLabel('密码',{exact:true}).fill(process.env.GP_VIEW_KEY)
+    await page.getByRole('button',{name:'登录',exact:true}).click()
+  }
   const shoot=async name=>page.screenshot({path:resolve(process.argv[2],name+'.png'),fullPage:true})
   await page.locator('.cards').waitFor()
   assert.equal(await page.locator('tbody tr').count(),8)

@@ -33,6 +33,7 @@ async function load(){
       return
     }
     const response=await fetch('/api/v1/'+source.value+'/overview?'+query,{signal:here.signal})
+    if(response.status===401)window.dispatchEvent(new Event('signed-out'))
     if(!response.ok) throw Error()
     const data:Report=await response.json()
     if(request!==here)return

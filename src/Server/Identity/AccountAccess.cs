@@ -35,10 +35,23 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         }
         bool management=r.Path.StartsWithSegments("/api/admin");
         bool shell=r.Path=="/" || r.Path=="/index.html" || r.Path.StartsWithSegments("/assets");
+        if((shell || r.Path=="/api/auth/status") && r.Method is "GET" or "HEAD") return true;
+        if(r.Path.Value is "/api/auth/login" or "/api/auth/email" or "/api/auth/complete" or "/api/auth/logout" && HttpMethods.IsPost(r.Method))
+            return r.Headers["X-GamePilot-Local"]=="1" || Deny(context,403);
         bool personal=r.Path.StartsWithSegments("/api/me");
         if(!HttpMethods.IsGet(r.Method) && !HttpMethods.IsHead(r.Method) &&
             !((personal || management) && r.Method is "POST" or "DELETE" && r.Headers["X-GamePilot-Local"]=="1"))
             return Deny(context,403);
+        if(auth.Length==0)
+        {
+            var principal=await CurrentAsync(context);
+            if(principal==null) return Deny(context,401,"Session");
+            if((management && principal.Kind!="admin") || (!personal && principal.Kind=="player"))
+                return Deny(context,403);
+            context.Items["account"]=principal;
+            return true;
+        }
+        if(Deployment.Cloud) return Deny(context,401,"Session");
         if(!auth.StartsWith("Basic ",StringComparison.OrdinalIgnoreCase) || auth.Length>256) return Deny(context,401);
         using var lease=attempts.AttemptAcquire();
         if(!lease.IsAcquired || !await hashing.WaitAsync(2000,token)) return Deny(context,429);
@@ -75,6 +88,7 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
     public void Map(WebApplication app)
     {
         MapOperations(app,db);
+        MapWebIdentity(app);
         static Principal User(HttpContext c)=>(Principal)c.Items["account"]!;
         app.MapGet("/api/me",(HttpContext c)=>Results.Ok(new {User(c).Name,User(c).Kind}));
         app.MapGet("/api/me/devices",async (HttpContext c)=>{
