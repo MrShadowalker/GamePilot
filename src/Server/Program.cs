@@ -111,11 +111,15 @@ app.Use(async (context,next)=>{
         if(access!=null ? await access.AllowAsync(context) : legacy!.Allow(context)) await next();
     }
     catch(BadHttpRequestException e) { context.Response.StatusCode=e.StatusCode; }
-    catch(Exception) when(!context.Response.HasStarted) { context.Response.StatusCode=503; }
+    catch(Exception e) when(!context.Response.HasStarted)
+    {
+        if(args is ["--test-host"])Console.Error.WriteLine($"Test request failed: {e.GetType().Name} {(e as PostgresException)?.SqlState}");
+        context.Response.StatusCode=503;
+    }
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.MapGet("/api/health",()=>Results.Ok(new { service="GamePilot.Server",schema=1,storage=provider }));
+app.MapGet("/api/health",()=>Results.Ok(new { service="GamePilot.Server",schema=1,storage=provider,market=access!=null&&!Deployment.Cloud }));
 app.MapPost("/api/v1/{source}/days",async (string source,UsageUpload input,HttpRequest request,CancellationToken token)=>{
     var today=Today();
     if(request.Headers["X-GamePilot-Local"]!="1" || !Rules.Valid(source,input,today))

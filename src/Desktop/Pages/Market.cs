@@ -21,6 +21,7 @@ partial class Shell
     readonly Stack<(string? Detail,string? Publisher)> marketTrail=new();
     void ResetMarket()
     {
+        onlinePage=false;
         marketTrail.Clear();
         marketDetail=marketPublisher=null;
     }
@@ -39,6 +40,7 @@ partial class Shell
 
     void Market()
     {
+        if(onlinePage){OnlinePage();return;}
         if(!preview&&!marketLoaded&&!marketScanning)RefreshMarket([]);
         var all=MarketCatalog.Build(plugins,catalog,marketReleases,id=>packages?.Managed(id)==true);
         all=all.Select(x=>x.Candidate is {} candidate && x.Blocked==null && reviews?.Status(candidate).Allowed!=true
@@ -52,6 +54,7 @@ partial class Shell
         }
         var tools=Row();
         tools.Children.Add(Small("\uE8B7","打开本机包目录",OpenMarketFolder));
+        Append(tools,ActionBtn("在线目录",()=>{if(marketScanning){notice.Text="本机目录检查中，请稍后再打开";return;}onlinePage=true;screen.ScrollToTop();LoadOnline();}));
         Append(tools,ActionBtn("导入包",ImportMarket));
         Append(tools,ActionBtn(marketScanning?"检查中…":"检查更新",()=>RefreshMarket([]),true));
         var status=new StackPanel();

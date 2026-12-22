@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+if(args is ["--market",var lab]){await DistributionTests.Run(lab);return;}
 var today=DateOnly.FromDateTime(DateTime.UtcNow);
 var client=new HttpClient(LocalTls.Handler()) {
     BaseAddress=new Uri("https://127.0.0.1:5187/"),Timeout=TimeSpan.FromSeconds(5) };

@@ -11,13 +11,14 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0 });
     readonly SemaphoreSlim hashing=new(3,3);
     readonly string dummy=Accounts.Hasher.HashPassword("unknown",Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
-    public void Dispose(){provider.Dispose();attempts.Dispose();hashing.Dispose();}
+    public void Dispose(){uploads.Dispose();provider.Dispose();attempts.Dispose();hashing.Dispose();}
 
     public async Task<bool> AllowAsync(HttpContext context)
     {
         var r=context.Request;
         if(!r.IsHttps) return Deny(context,403);
         if(HttpMethods.IsGet(r.Method) && r.Path=="/api/health") return true;
+        if(!Deployment.Cloud && HttpMethods.IsGet(r.Method) && r.Path.StartsWithSegments("/api/catalog"))return true;
         var auth=r.Headers.Authorization.ToString();
         var token=context.RequestAborted;
         if(HttpMethods.IsPost(r.Method) && r.Path.Value is "/api/v1/demo/days" or "/api/v1/lab/days")
@@ -91,6 +92,7 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         MapWebIdentity(app);
         MapProfiles(app);
         MapPreferences(app);
+        if(!Deployment.Cloud)MapMarket(app);
         static Principal User(HttpContext c)=>(Principal)c.Items["account"]!;
         app.MapGet("/api/me",(HttpContext c)=>Results.Ok(new {User(c).Name,User(c).Kind}));
         app.MapGet("/api/me/devices",async (HttpContext c)=>{

@@ -15,6 +15,7 @@ public record Manifest(string Id, string Name, string Description, int Api, stri
     public string? PluginVersion {get;init;}
     public string? Publisher {get;init;}
     public string? ReleaseNotes {get;init;}
+    public Guid? PublisherCode {get;init;}
     public string? PublisherBio {get;init;}
     public string? ReleaseDate {get;init;}
     public string? MinHost {get;init;}

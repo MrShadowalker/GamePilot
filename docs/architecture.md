@@ -55,6 +55,8 @@ flowchart LR
 
 [决策 022](decisions/022-plugin-kit.md) 将包验证和进程通信分开。src/Core/Extensions 的 PluginPolicy 统一核对 API、宿主区间与权限，PluginPackage 计算完整目录摘要并执行签名或内置索引校验。桌面发现时记录被阻止的包，启动前再次验证。tools/PluginKit 与宿主复用同一策略。内置组件从独立目录构建，索引编入桌面程序集。第三方签名使用独立公钥，授权绑定指纹和包版本内容，玩家偏好命名空间由发布者指纹与插件 ID 派生。
 
+[决策 026](decisions/026-console-market.md) 将本机 Console 的开发者投稿、管理员审核和上架分发接入 PostgreSQL。src/Console/src/market 提供工作台，Server/Market 分离路由与状态事务，gp_market 保存包和决策。DistributionClient 只接收 HTTPS 回环目录，将验签结果送入 OfflineMarket。目录批准和本机运行授权分别管理。操作手册见[插件分发](plugin-distribution.md)。
+
 [决策 025](decisions/025-local-review.md) 在本机目录与安装仓库之间增加 ReviewBoard。通过已验签的清单发起入驻与版本审核，写入 extensions/policy/review.db，事务内重新核对状态并追加理由。桌面单实例维护审核快照。直接安装、市场安装、旧目录启用和启动前均需核对。吊销时撤销信任与玩家授权，取消相关查询并重新计算会话和依赖，回滚不恢复审批权。
 
 Core/Runtime/Isolation 统一承接查询与会话。第三方插件需 Windows 10 1809 或更高版本，在新建 AppContainer 中使用独立只读程序副本，启动前复验内容。使用 Windows Job Object 限制进程数和内存，标准输入输出传递协议数据，错误流丢弃。报告权限仅提供最大 32 MiB 的临时文件副本。内置组件仍走主程序索引校验。详见[插件指南](plugin-kit.md#本机审核与吊销)。
@@ -116,6 +118,6 @@ src/Console               Vue 3 + TypeScript 账号中心、玩家管理与运�
 tests/Analytics           临时服务与接口集成测试
 ```
 
-SDK 和服务端共享 Protocol.cs 的纯数据契约，Server 以链接源文件方式编译，避免引入桌面游戏库、插件和驱动依赖。服务端同源托管看板的构建产物，桌面客户端不托管进程。联调客户端仅持有本次主动授权后产生的日汇总，不读取旧统计文件。服务端根据来源隔离样本，以事务处理修订，由 PostgreSQL 的 Overview.sql 或 SQLite 的 Insights 按窗口去重。开发端口和本机保留规则见[联调说明](analytics.md)。
+Server 引用 Core 和它依赖的 SDK，复用统计、账号与插件签名包验证逻辑。服务端不依赖 Desktop，不加载或执行投稿插件。服务端同源托管看板的构建产物，桌面客户端不托管进程。联调客户端仅持有本次主动授权后产生的日汇总，不读取旧统计文件。服务端根据来源隔离样本，以事务处理修订，由 PostgreSQL 的 Overview.sql 或 SQLite 的 Insights 按窗口去重。开发端口和本机保留规则见[联调说明](analytics.md)。
 
 [决策 014](decisions/014-postgresql.md) 选定 PostgreSQL。主键和条件更新在数据库事务内处理并发修订。一次查询返回同一快照的周期、趋势、功能与版本数据。结构升级由独立命令执行，HTTPS 进程校验结构历史和身份时间线。迁移和逻辑备份不依赖桌面进程，操作步骤见[恢复手册](postgresql.md)。

@@ -25,9 +25,9 @@ partial class Shell
         var tabs = Row();
         foreach (var (name, label) in new[] { ("插件中心", "已安装"), ("插件市场", "插件市场") })
             Append(tabs, Button(Text(label, 14, page == name ? lime : fg, true), () => { pluginStatus = marketFilter = 0; ResetMarket(); Go(name); }, page == name ? "#31412A" : hover, 16, 36), 5);
-        if(page=="插件市场" && (marketDetail!=null || marketPublisher!=null))
+        if(page=="插件市场" && (onlinePage || marketDetail!=null || marketPublisher!=null))
         {
-            body.Children.Add(Pair(tabs,ActionBtn("返回上一级",()=>Browse())));
+            body.Children.Add(Pair(tabs,ActionBtn("返回上一级",()=>{onlinePage=false;Browse();})));
             body.Children.Add(Gap(16));
             return;
         }

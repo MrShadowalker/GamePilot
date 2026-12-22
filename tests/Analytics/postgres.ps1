@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser,[switch]$Timed)
+param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser,[switch]$Timed,[switch]$MarketOnly)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $bin=(Resolve-Path $PgBin).Path
@@ -156,6 +156,33 @@ basic_archive.archive_directory = '$walPath'
     Invoke-DbTool @('migrate')
     Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gamepilot.snapshots','DELETE,TRUNCATE') AND NOT has_schema_privilege('gp_runtime','gamepilot','CREATE') AND NOT has_any_column_privilege('gp_backup','gamepilot.snapshots','UPDATE,INSERT') AND NOT has_database_privilege('gp_physical',current_database(),'CONNECT')") -eq 't') 'restricted database roles'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
+    if($MarketOnly){
+        $managerPassword=New-TestSecret
+        Set-TestAccount create manager $managerPassword admin
+        if($Browser){
+            & npm --prefix "$root/src/Console" run build
+            if($LASTEXITCODE){throw 'Console build failed'}
+            Copy-Item -LiteralPath "$root/src/Server/wwwroot" -Destination $work.FullName -Recurse
+        }
+        Use-Server {
+            $oldAdmin=$env:GP_TEST_ADMIN
+            $oldPlayer=$env:GP_TEST_PLAYER
+            try{
+                $env:GP_TEST_ADMIN=$managerPassword
+                $env:GP_TEST_PLAYER=$playerPassword
+                & $Dotnet $test --market $work.FullName
+                if($LASTEXITCODE){throw 'Distribution checks failed'}
+                if($Browser){
+                    & node "$root/src/Console/tests/market.mjs" $work.FullName
+                    if($LASTEXITCODE){throw 'Console market checks failed'}
+                }
+            }finally{
+                $env:GP_TEST_ADMIN=$oldAdmin
+                $env:GP_TEST_PLAYER=$oldPlayer
+            }
+        }
+        return
+    }
     & $Dotnet build "$root/tests/DesktopIdentity" -c Release -v:q
     if($LASTEXITCODE){throw 'Desktop identity build failed'}
     Set-Content "$work/unavailable" 'blocked'
