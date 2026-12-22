@@ -55,6 +55,8 @@ flowchart LR
 
 [决策 022](decisions/022-plugin-kit.md) 将包验证和进程通信分开。src/Core/Extensions 的 PluginPolicy 统一核对 API、宿主区间与权限，PluginPackage 计算完整目录摘要并执行签名或内置索引校验。桌面发现时记录被阻止的包，启动前再次验证。tools/PluginKit 与宿主复用同一策略。内置组件从独立目录构建，索引编入桌面程序集。第三方签名使用独立公钥，授权绑定指纹和包版本内容，玩家偏好命名空间由发布者指纹与插件 ID 派生。
 
+[决策 027](decisions/027-market-trust.md) 将目录与公钥策略打包签发，桌面 ReviewBoard 核对可信指纹并原子更新跨设备策略。开发者编号与换钥关系由 PostgreSQL 保存。Server/Market 负责静态检查、报告复核和下载限流，PluginKit 在独立审核环境生成签名试运行报告。包使用数据库或 IPackageObjects 文件适配器保存，目录只指向工单。详见[配置与恢复](plugin-distribution.md)。
+
 [决策 026](decisions/026-console-market.md) 将本机 Console 的开发者投稿、管理员审核和上架分发接入 PostgreSQL。src/Console/src/market 提供工作台，Server/Market 分离路由与状态事务，gp_market 保存包和决策。DistributionClient 只接收 HTTPS 回环目录，将验签结果送入 OfflineMarket。目录批准和本机运行授权分别管理。操作手册见[插件分发](plugin-distribution.md)。
 
 [决策 025](decisions/025-local-review.md) 在本机目录与安装仓库之间增加 ReviewBoard。通过已验签的清单发起入驻与版本审核，写入 extensions/policy/review.db，事务内重新核对状态并追加理由。桌面单实例维护审核快照。直接安装、市场安装、旧目录启用和启动前均需核对。吊销时撤销信任与玩家授权，取消相关查询并重新计算会话和依赖，回滚不恢复审批权。

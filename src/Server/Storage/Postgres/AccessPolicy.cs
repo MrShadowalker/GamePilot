@@ -39,7 +39,7 @@ internal static class AccessPolicy
         await using var tx=await con.BeginTransactionAsync();
         string sql=string.Join("\n",new[]{"Access.sql","Identity.sql","Operations.sql","WebIdentity.sql","Delivery.sql","Profiles.sql","PluginPreferences.sql"}.Select(Schema.Sql))
             .Replace("left(pg_walfile_name(pg_current_wal_lsn()),8)",Deployment.TimelineSql);
-        if(!Deployment.Cloud)sql+="\n"+Schema.Sql("Market.sql");
+        if(!Deployment.Cloud)sql+="\n"+Schema.Sql("Market.sql")+"\n"+Schema.Sql("MarketTrust.sql");
         // Managed backups are controlled by RDS. Never provision a replication or dump role there.
         if(Deployment.Cloud) sql=sql.Replace(",gp_backup","");
         await using var cmd=new NpgsqlCommand(sql,con,tx);

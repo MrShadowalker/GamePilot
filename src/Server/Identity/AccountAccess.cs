@@ -11,7 +11,7 @@ internal sealed partial class AccountAccess(NpgsqlDataSource db) : IDisposable
         PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0 });
     readonly SemaphoreSlim hashing=new(3,3);
     readonly string dummy=Accounts.Hasher.HashPassword("unknown",Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
-    public void Dispose(){uploads.Dispose();provider.Dispose();attempts.Dispose();hashing.Dispose();}
+    public void Dispose(){downloads.Dispose();downloadRequests.Dispose();catalogSigner?.Dispose();uploads.Dispose();provider.Dispose();attempts.Dispose();hashing.Dispose();}
 
     public async Task<bool> AllowAsync(HttpContext context)
     {

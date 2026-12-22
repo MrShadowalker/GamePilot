@@ -176,7 +176,7 @@ partial class Shell : Window
                 UpdateHandoff.Ready(updateArgs);
                 notice.Text = $"已更新至 v{ReleaseFeed.Current}";
             }
-            timer.Start(); StartLive(); BeginUpdates();
+            timer.Start(); StartLive(); BeginUpdates(); StartCatalogSync();
         };
         timer.Tick += async (_, _) =>
         {
@@ -189,7 +189,7 @@ partial class Shell : Window
             if (!fresh.Select(x => x with { Running = false }).OrderBy(x => x.Id).SequenceEqual(games.Select(x => x with { Running = false }).OrderBy(x => x.Id)) || LastReport() != reportStamp) await Refresh();
         };
     }
-    void Cleanup() { EndLab(); closing = true; heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
+    void Cleanup() { EndLab(); closing = true; catalogTimer.Stop(); heartbeat.Stop(); StopLive(); timer.Stop(); token.Cancel(); if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } }
     void Quit() { closing = true; Close(); }
     public void Start(string[] args)
     {

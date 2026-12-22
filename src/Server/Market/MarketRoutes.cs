@@ -3,6 +3,7 @@ using Npgsql;
 using System.Security.Cryptography;
 using System.Text.Json;
 using GamePilot.Core;
+using GamePilot.Core.Marketplace;
 
 namespace GamePilot.Server;
 
@@ -13,16 +14,21 @@ internal sealed partial class AccountAccess
     sealed record Decision(string Action,string Reason);
     void MapMarket(WebApplication app)
     {
-        app.MapGet("/api/catalog",()=>Listings(null,true));
-        app.MapGet("/api/catalog/{ticket:guid}",(Guid ticket)=>Download(ticket,false));
-        app.MapGet("/api/admin/market",()=>Listings(null,false));
-        app.MapGet("/api/admin/market/{ticket:guid}",(Guid ticket)=>Download(ticket,true));
+        if(DatabaseTools.Env("GP_CATALOG_KEY") is {Length:>0} key)catalogSigner=new(key);
+        app.MapGet("/api/catalog",(Guid challenge)=>SignedCatalog(challenge));
+        app.MapPost("/api/me/market/rotate",(HttpContext c,KeyTransfer proof)=>Rotate(c,proof));
+        app.MapPost("/api/admin/market/{ticket:guid}/audit",(Guid ticket,SignedDocument report,HttpContext c)=>RecordTest(ticket,report,c));
+        app.MapPost("/api/admin/market/cleanup",(Func<HttpContext,Task<IResult>>)Cleanup);
+        app.MapGet("/api/admin/market/storage",StorageStats);
+        app.MapGet("/api/catalog/{ticket:guid}",(Guid ticket,HttpContext c)=>Download(ticket,false,c));
+        app.MapGet("/api/admin/market",()=>Listings(null));
+        app.MapGet("/api/admin/market/{ticket:guid}",(Guid ticket,HttpContext c)=>Download(ticket,true,c));
         app.MapGet("/api/me/market",async (HttpContext c)=>{
             if(await Actor(c,"player") is not Guid actor)return Results.StatusCode(403);
             await using var cmd=db.CreateCommand("SELECT code FROM gp_market.developers WHERE subject=$1");
             cmd.Parameters.AddWithValue(actor);
             var code=await cmd.ExecuteScalarAsync();
-            return code==null?Results.Ok(new{code=(Guid?)null,items=Array.Empty<object>()}):await Listings((Guid)code,false);
+            return code==null?Results.Ok(new{code=(Guid?)null,items=Array.Empty<object>()}):await Listings((Guid)code);
         });
         app.MapPost("/api/me/market/enroll",async (HttpContext c)=>{
             if(await Actor(c,"player") is not Guid actor)return Results.StatusCode(403);
@@ -46,15 +52,15 @@ internal sealed partial class AccountAccess
         return await cmd.ExecuteScalarAsync(c.RequestAborted) as Guid?;
     }
 
-    async Task<IResult> Listings(Guid? code,bool visible)
+    async Task<IResult> Listings(Guid? code)
     {
-        var filter=visible?"p.status='published' AND a.enabled":code!=null?"p.developer=$1":"true";
-        var audit=visible?"'[]'":"""
+        var filter=code!=null?"p.developer=$1":"true";
+        var audit="""
             (SELECT coalesce(jsonb_agg(jsonb_build_object('action',h.action,'reason',h.reason,'at',h.recorded)
                 ORDER BY recorded DESC),'[]') FROM gp_market.history h WHERE h.ticket=p.ticket)
             """;
         await using var cmd=db.CreateCommand($"""
-            SELECT p.ticket,p.info,p.fingerprint,p.digest,p.sha,octet_length(p.payload),p.status,p.changed,{audit}
+            SELECT p.ticket,p.info,p.fingerprint,p.digest,p.sha,p.size,p.status,p.changed,{audit},p.checks,p.receipt,p.purged
               FROM gp_market.packages p JOIN gp_market.developers d ON d.code=p.developer
               JOIN gp_identity.accounts a ON a.subject=d.subject WHERE {filter} ORDER BY p.changed DESC,p.ticket
             """);
@@ -64,25 +70,12 @@ internal sealed partial class AccountAccess
         while(await rows.ReadAsync())items.Add(new{
             ticket=rows.GetGuid(0),info=JsonSerializer.Deserialize<JsonElement>(rows.GetString(1)),
             fingerprint=rows.GetString(2),digest=rows.GetString(3),sha=rows.GetString(4),size=rows.GetInt32(5),
-            status=rows.GetString(6),changed=rows.GetDateTime(7),history=JsonSerializer.Deserialize<JsonElement>(rows.GetString(8))
+            status=rows.GetString(6),changed=rows.GetDateTime(7),history=JsonSerializer.Deserialize<JsonElement>(rows.GetString(8)),
+            checks=rows.IsDBNull(9)?(JsonElement?)null:JsonSerializer.Deserialize<JsonElement>(rows.GetString(9)),
+            trial=rows.IsDBNull(10)?null:VerifyReceipt(JsonSerializer.Deserialize<SignedDocument>(rows.GetString(10),Web)!),
+            purged=!rows.IsDBNull(11)
         });
         return Results.Ok(new{code,items});
-    }
-
-    async Task<IResult> Download(Guid ticket,bool inspect)
-    {
-        await using var cmd=db.CreateCommand("""
-            SELECT p.payload,p.sha FROM gp_market.packages p JOIN gp_market.developers d ON d.code=p.developer
-              JOIN gp_identity.accounts a ON a.subject=d.subject
-              WHERE p.ticket=$1 AND ((p.status='published' AND a.enabled) OR ($2 AND p.status='pending'))
-            """);
-        cmd.Parameters.AddWithValue(ticket);
-        cmd.Parameters.AddWithValue(inspect);
-        await using var row=await cmd.ExecuteReaderAsync();
-        if(!await row.ReadAsync())return Results.NotFound();
-        var bytes=(byte[])row[0];
-        if(Convert.ToHexString(SHA256.HashData(bytes))!=row.GetString(1))return Results.StatusCode(503);
-        return Results.File(bytes,"application/octet-stream",ticket+".gppkg");
     }
 
     async Task<IResult> Upload(HttpContext c)
@@ -103,7 +96,7 @@ internal sealed partial class AccountAccess
                 string file=Path.Combine(dir.FullName,"incoming.gppkg");
                 await File.WriteAllBytesAsync(file,bytes,c.RequestAborted);
                 using var stage=PluginArchive.Stage(file,dir.FullName);
-                return await Submit(actor,stage.Plugin,bytes);
+                return await Submit(actor,stage.Plugin,bytes,PackageInspection.Inspect(stage));
             }
             finally{dir.Delete(true);}
         }

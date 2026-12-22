@@ -11,7 +11,7 @@ public sealed record MarketListing(MarketRelease Latest,IReadOnlyList<MarketRele
 public static class MarketCatalog
 {
     public static List<MarketListing> Build(IReadOnlyCollection<Plugin> installed,IReadOnlyCollection<Plugin> optional,
-        IEnumerable<MarketRelease> releases,Func<string,bool> managed)
+        IEnumerable<MarketRelease> releases,Func<string,bool> managed,ReviewBoard? policy=null)
     {
         var result=new List<MarketListing>();
         var all=installed.Select(p=>MarketRelease.From(p,ReleaseSource.Installed))
@@ -21,7 +21,7 @@ public static class MarketCatalog
             var history=group.OrderByDescending(r=>r.Number).ThenBy(r=>r.Source)
                 .DistinctBy(r=>r.Proof.Digest).ToList();
             var latest=history[0];
-            bool Matches(Plugin p)=>p.Info.Id==latest.Info.Id && p.Proof!.Fingerprint==latest.Proof.Fingerprint;
+            bool Matches(Plugin p)=>p.Info.Id==latest.Info.Id && (p.Proof!.Fingerprint==latest.Proof.Fingerprint||policy?.Successor(p.Proof.Fingerprint,latest)==true);
             var current=installed.FirstOrDefault(Matches);
             var bundled=optional.FirstOrDefault(Matches);
             var archive=history.FirstOrDefault(r=>r.Source==ReleaseSource.Archive);

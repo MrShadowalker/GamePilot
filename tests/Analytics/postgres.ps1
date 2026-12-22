@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser,[switch]$Timed,[switch]$MarketOnly)
+param([Parameter(Mandatory)][string]$PgBin,[string]$Dotnet='dotnet',[switch]$Browser,[switch]$Timed,[switch]$MarketOnly,[switch]$DatabasePackages)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $bin=(Resolve-Path $PgBin).Path
@@ -78,7 +78,7 @@ function Test-Dashboards([switch]$Record){
     }
 }
 $previous=@{}
-foreach($key in 'GP_PROFILE','GP_PHYSICAL_PASSWORD','GP_STORAGE','GP_VIEW_KEY','GP_INGEST_KEY','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
+foreach($key in 'GP_CATALOG_PASSWORD','GP_CATALOG_PIN','GP_CATALOG_KEY','GP_REVIEW_PIN','GP_MARKET_OBJECT_ROOT','GP_TEST_KIT','GP_TEST_RUNTIME','GP_PROFILE','GP_PHYSICAL_PASSWORD','GP_STORAGE','GP_VIEW_KEY','GP_INGEST_KEY','GP_PG_USER','GP_PG_PASSWORD','GP_PG_BIN','GP_PG_PORT','GP_PG_DATABASE','PGPASSWORD','PGHOSTADDR','PGSERVICE','PGOPTIONS'){
     $previous[$key]=[Environment]::GetEnvironmentVariable($key)
 }
 $started=$false
@@ -157,6 +157,19 @@ basic_archive.archive_directory = '$walPath'
     Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gamepilot.snapshots','DELETE,TRUNCATE') AND NOT has_schema_privilege('gp_runtime','gamepilot','CREATE') AND NOT has_any_column_privilege('gp_backup','gamepilot.snapshots','UPDATE,INSERT') AND NOT has_database_privilege('gp_physical',current_database(),'CONNECT')") -eq 't') 'restricted database roles'
     Assert-Result ((Read-Sql 'SELECT count(*) FROM gamepilot.migrations') -eq 2) 'versioned migrations'
     if($MarketOnly){
+        $env:GP_CATALOG_KEY="$work/catalog.pem"
+        $env:GP_CATALOG_PASSWORD=New-TestSecret
+        $env:GP_CATALOG_PIN=& $Dotnet $server catalog-keygen $env:GP_CATALOG_KEY
+        if($LASTEXITCODE){throw "Market signer"}
+        $env:GP_MARKET_OBJECT_ROOT=if($DatabasePackages){$null}else{"$work/objects"}
+        $env:GP_TEST_KIT="$root/tools/PluginKit/bin/Release/net8.0-windows/GamePilot.PluginKit.dll"
+        $env:GP_TEST_RUNTIME=$Dotnet
+        & $Dotnet build "$root/tools/PluginKit" -c Release -v:q
+        if($LASTEXITCODE){throw 'PluginKit build'}
+        $env:GP_REVIEW_PIN=((& $Dotnet $env:GP_TEST_KIT keygen "$work/review.dpapi") -split ' ')[-1]
+        & $Dotnet $env:GP_TEST_KIT new library Trail Fixture "$work/source"
+        & $Dotnet publish "$work/source" -c Release --no-self-contained -o "$work/sample" -v:q
+        if($LASTEXITCODE){throw 'Fixture build'}
         $managerPassword=New-TestSecret
         Set-TestAccount create manager $managerPassword admin
         if($Browser){
@@ -172,6 +185,14 @@ basic_archive.archive_directory = '$walPath'
                 $env:GP_TEST_PLAYER=$playerPassword
                 & $Dotnet $test --market $work.FullName
                 if($LASTEXITCODE){throw 'Distribution checks failed'}
+                Read-Sql "UPDATE gp_market.packages SET changed=now()-interval '32 days' WHERE status IN ('published','withdrawn')" | Out-Null
+                $credential=[pscredential]::new('manager',(ConvertTo-SecureString $managerPassword -AsPlainText -Force))
+                & "$root/tools/PluginKit/audit-queue.ps1" -Credential $credential -ReviewKey "$work/review.dpapi" -Dotnet $Dotnet
+                Assert-Result ((Read-Sql "SELECT count(*) FROM gp_market.packages WHERE plugin='Batch' AND receipt IS NOT NULL AND status='pending'") -eq 1) 'batch worker returned report without publishing'
+                $header=Get-Basic manager $managerPassword
+                $count=(Invoke-LocalApi '/api/admin/market/cleanup' $header POST @{}|ConvertFrom-Json).count
+                Assert-Result ($count -eq 1 -and (Read-Sql "SELECT count(*) FROM gp_market.packages WHERE purged IS NOT NULL AND status='published'") -eq '0') 'only retired historical objects removed'
+                Assert-Result ((Read-Sql "SELECT NOT has_table_privilege('gp_runtime','gp_market.packages','DELETE') AND NOT has_table_privilege('gp_backup','gp_market.packages','SELECT')") -eq 't') 'market role boundaries'
                 if($Browser){
                     & node "$root/src/Console/tests/market.mjs" $work.FullName
                     if($LASTEXITCODE){throw 'Console market checks failed'}
@@ -328,6 +349,12 @@ basic_archive.archive_directory = '$walPath'
     . "$PSScriptRoot/recovery.ps1"
     Write-Host 'PASS PostgreSQL local integration'
 }finally{
+    if($MarketOnly){
+        foreach($name in 'catalog.pem','review.dpapi'){
+            $generated=Join-Path $work.FullName $name
+            if(Test-Path -LiteralPath $generated){Remove-Item -LiteralPath $generated}
+        }
+    }
     if(Test-Path -LiteralPath $passwordFile){Remove-Item -LiteralPath $passwordFile}
     if($started){
         & "$bin/pg_ctl.exe" -D $cluster -m fast -w stop

@@ -13,7 +13,10 @@ internal static class DistributionTests
     {
         var origin=new Uri("https://127.0.0.1:5187/");
         using var http=new HttpClient(LocalTls.Handler()){BaseAddress=origin};
-        using var client=new DistributionClient(origin);
+        var policy=new ReviewBoard(Path.Combine(lab,"policy"));
+        var other=new ReviewBoard(Path.Combine(lab,"second"));
+        using var client=new DistributionClient(origin,policy);
+        using var device=new DistributionClient(origin,other);
         const string mine="api/me/market",desk="api/admin/market";
         async Task<JsonElement> Request(string role,string url,int expected=200,object? body=null)
         {
@@ -40,10 +43,38 @@ internal static class DistributionTests
                 Publisher="Fixture Studio",PluginVersion=version,PublisherCode=code,Permissions=["library.read"],
                 MinHost="0.7.5",MaxHostExclusive="1.0.0",ReleaseNotes="支持按游戏整理练习记录。"};
             File.WriteAllText(Path.Combine(src,"plugin.json"),JsonSerializer.Serialize(info));
-            File.WriteAllBytes(Path.Combine(src,"GamePilot."+id+".exe"),RandomNumberGenerator.GetBytes(12000));
+            foreach(var file in Directory.GetFiles(Path.Combine(lab,"sample")))
+            {
+                var name=Path.GetFileName(file);
+                if(name=="plugin.json")continue;
+                File.Copy(file,Path.Combine(src,name.EndsWith(".exe")?"GamePilot."+id+".exe":name));
+            }
             new PluginPackage(src).Sign(key);
             PluginArchive.Pack(src,src+".gppkg");
             return File.ReadAllBytes(src+".gppkg");
+        }
+        async Task TestWorker(Guid id)
+        {
+            var listing=await Request("manager",desk);
+            var item=listing.GetProperty("items").EnumerateArray().Single(i=>i.GetProperty("ticket").GetGuid()==id);
+            var fp=item.GetProperty("fingerprint").GetString()!;
+            using var req=new HttpRequestMessage(HttpMethod.Get,desk+"/"+id);
+            req.Headers.Authorization=new("Basic",Convert.ToBase64String(Encoding.ASCII.GetBytes("manager:"+Environment.GetEnvironmentVariable("GP_TEST_ADMIN"))));
+            using var response=await http.SendAsync(req);
+            response.EnsureSuccessStatusCode();
+            var archive=Path.Combine(lab,id+".gppkg");
+            var output=archive+".json";
+            await File.WriteAllBytesAsync(archive,await response.Content.ReadAsByteArrayAsync());
+            var start=new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("GP_TEST_RUNTIME")!){UseShellExecute=false,CreateNoWindow=true};
+            start.ArgumentList.Add(Environment.GetEnvironmentVariable("GP_TEST_KIT")!);
+            foreach(var arg in new[]{"audit",archive,id.ToString(),fp,Path.Combine(lab,"review.dpapi"),output})start.ArgumentList.Add(arg);
+            foreach(var name in start.Environment.Keys.Where(k=>k.StartsWith("GP_")||k=="PGPASSWORD").ToArray())start.Environment.Remove(name);
+            using var process=System.Diagnostics.Process.Start(start)!;
+            await process.WaitForExitAsync();
+            if(process.ExitCode!=0)throw new Exception("Audit process failed");
+            var doc=JsonSerializer.Deserialize<SignedDocument>(File.ReadAllText(output),new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            await Request("manager",desk+"/"+id+"/audit",400,doc with{Signature=new byte[64]});
+            await Request("manager",desk+"/"+id+"/audit",204,doc);
         }
         await Request("",desk,401);
         await Request("viewer",desk,403);
@@ -58,14 +89,35 @@ internal static class DistributionTests
         await Request("","api/catalog/"+ticket,404);
         var approval=new{action="approve",reason="reviewed fixture"};
         await Request("player",mine+"/"+ticket,403,approval);
+        await Request("manager",desk+"/"+ticket,409,approval);
+        await TestWorker(ticket);
         await Request("manager",desk+"/"+ticket,204,approval);
         await Request("manager",desk+"/"+ticket,409,approval);
         var entry=(await client.ListAsync(default)).Single();
+        var challenge=Guid.NewGuid();
+        var raw=await http.GetFromJsonAsync<SignedDocument>("api/catalog?challenge="+challenge);
+        var pin=Environment.GetEnvironmentVariable("GP_CATALOG_PIN")!;
+        if(raw!.Read<CatalogSnapshot>("catalog",pin).Challenge!=challenge)throw new Exception("Bad challenge");
+        try{(raw with{Signature=new byte[64]}).Read<CatalogSnapshot>("catalog",pin);throw new Exception("Bad signature accepted");}
+        catch(InvalidDataException){}
+        Console.WriteLine("PASS signed challenge and invalid catalog signature");
+        var localStore=new PluginStore(Path.Combine(lab,"managed"),[],_=>{}){Successor=policy.Successor};
         var store=new OfflineMarket(Path.Combine(lab,"imported"));
         try{await client.FetchAsync(entry with{Sha="invalid"},store,default);throw new Exception("digest mismatch accepted");}
         catch(InvalidDataException){}
+        using var partial=new HttpRequestMessage(HttpMethod.Get,"api/catalog/"+ticket);
+        partial.Headers.Range=new(0,1023);
+        using var ranged=await http.SendAsync(partial);
+        if((int)ranged.StatusCode!=206)throw new Exception("Missing range");
+        var cache=Directory.CreateDirectory(Path.Combine(store.Folder,"..","partial"));
+        await File.WriteAllBytesAsync(Path.Combine(cache.FullName,entry.Sha+".gppkg"),await ranged.Content.ReadAsByteArrayAsync());
         var imported=await client.FetchAsync(entry,store,default);
         if(imported.Proof.Digest!=entry.Digest||(await store.ScanAsync(default)).Releases.Count!=1)throw new Exception("Import failed");
+        try{policy.AcceptCatalog(raw,challenge,pin);throw new Exception("Previous signed snapshot accepted");}
+        catch(InvalidDataException){}
+        Console.WriteLine("PASS older signed snapshot rejected");
+        using(var staged=await store.StageAsync(imported,localStore.Scratch,default))localStore.Install([staged],[]);
+        localStore.FirstResult(localStore.Installed.Single(),true,[]);
         Console.WriteLine("PASS desktop HTTPS import and digest validation");
         await Request("manager",desk+"/"+ticket,204,new{action="remove",reason="remove fixture"});
         await Request("","api/catalog/"+ticket,404);
@@ -73,12 +125,38 @@ internal static class DistributionTests
         await Request("player",mine+"/"+await Send("1.1.0"),204,new{action="withdraw",reason="incorrect notes"});
         await Request("manager",desk+"/"+await Send("1.2.0"),204,new{action="reject",reason="update notes"});
         var active=await Send("1.3.0");
+        await TestWorker(active);
         await Request("manager",desk+"/"+active,204,approval);
+        await device.ListAsync(default);
+        using var successor=ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var transfer=KeyTransfer.Create(code,key,successor);
+        await Request("player",mine+"/rotate",400,transfer with{New=transfer.Old});
+        await Request("player",mine+"/rotate",204,transfer);
+        await Request("player",mine+"/rotate",409,transfer);
+        await Request("player",mine+"/upload",409,Pack("1.3.1",code));
         await Request("manager",desk+"/"+active,204,new{action="revoke",reason="retired key"});
         await Request("","api/catalog/"+active,404);
         await Request("player",mine+"/upload",409,Pack("1.4.0",code));
+        await client.ListAsync(default);
+        await device.ListAsync(default);
+        if(policy.Status(imported).Developer!=ReviewAction.RevokeKey ||
+            new ReviewBoard(Path.Combine(lab,"second")).Status(imported).Developer!=ReviewAction.RevokeKey)
+            throw new Exception("Revocation not persisted");
+        Console.WriteLine("PASS two independent device policies and restart");
+        key.ImportParameters(successor.ExportParameters(true));
+        var rotated=await Send("1.5.0");
+        await TestWorker(rotated);
+        await Request("manager",desk+"/"+rotated,204,approval);
+        var newer=await client.FetchAsync((await client.ListAsync(default)).Single(),store,default);
+        if(!policy.Successor(imported.Proof.Fingerprint,newer))throw new Exception("Missing successor");
+        using(var staged=await store.StageAsync(newer,localStore.Scratch,default))localStore.Install([staged],[]);
+        if(localStore.Installed.Single().Proof!=newer.Proof)throw new Exception("Rotation upgrade");
+        Console.WriteLine("PASS managed upgrade after verified key transfer");
+        await Request("manager",desk+"/cleanup",200,new{});
+        await Request("manager",desk+"/storage");
         using var second=ECDsa.Create(ECCurve.NamedCurves.nistP256);
         key.ImportParameters(second.ExportParameters(true));
+        await Request("player",mine+"/upload",200,Pack("1.0.0",code,"Batch"));
         File.WriteAllBytes(Path.Combine(lab,"demo.gppkg"),Pack("2.0.0",code,"Notes"));
     }
 }

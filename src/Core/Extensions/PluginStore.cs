@@ -101,6 +101,7 @@ public sealed class PluginStore
         }
     }
 
+    public Func<string,Marketplace.MarketRelease,bool>? Successor {get;set;}
     public void Review(IReadOnlyCollection<StagedPlugin> packages,IReadOnlyCollection<Plugin> external)
     {
         if(packages.Count is 0 or >16 || state.Entries.Count!=loaded.Count)
@@ -114,7 +115,8 @@ public sealed class PluginStore
             if(!seen.Add(id))throw new InvalidDataException("同一批次中有重复插件 "+id);
             if(loaded.TryGetValue(id,out var old))
             {
-                if(candidate.Proof!.Fingerprint!=old.Proof!.Fingerprint)
+                if(candidate.Proof!.Fingerprint!=old.Proof!.Fingerprint &&
+                    Successor?.Invoke(old.Proof.Fingerprint,Marketplace.MarketRelease.From(candidate,Marketplace.ReleaseSource.Archive))!=true)
                     throw new InvalidDataException("升级发布者与原包不同 · "+id);
                 if(Version.Parse(candidate.Info.PluginVersion!)<=Version.Parse(old.Info.PluginVersion!))
                     throw new InvalidDataException("升级包须高于已安装版本 · "+id);

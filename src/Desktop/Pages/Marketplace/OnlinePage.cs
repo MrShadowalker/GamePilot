@@ -2,7 +2,41 @@ using GamePilot.Core.Marketplace;
 namespace GamePilot;
 partial class Shell
 {
-    bool onlinePage,downloading;
+    bool onlinePage,downloading,syncingTrust;
+    string trustStatus="";
+    readonly System.Windows.Threading.DispatcherTimer catalogTimer=new(){Interval=TimeSpan.FromMinutes(10)};
+    void StartCatalogSync()
+    {
+        if(preview||reviews==null||string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GP_CATALOG_PIN")))return;
+        catalogTimer.Tick+=(_,_)=>SyncCatalog();
+        catalogTimer.Start();
+        SyncCatalog();
+    }
+
+    async void SyncCatalog()
+    {
+        if(closing||syncingTrust||downloading||reviews==null)return;
+        syncingTrust=true;
+        try
+        {
+            using var client=new DistributionClient(DesktopAccount.Origin,reviews);
+            var entries=await client.ListAsync(token.Token);
+            if(!closing)
+            {
+                remoteItems=entries;
+                trustStatus=$"吊销同步完成   {DateTime.Now:HH:mm:ss}";
+                ApplyCatalogPolicy();
+                if(page=="插件市场")Render();
+            }
+        }
+        catch(Exception){if(!closing)trustStatus="同步失败，保留本机已知吊销记录";}
+        finally{syncingTrust=false;}
+    }
+    void ApplyCatalogPolicy()
+    {
+        if(plugins.Any(p=>!Allowed(p)&&(!prefs.Disabled.Contains(p.Info.Id)||p.Approved(prefs))))
+            EnforceRevocations();
+    }
     CatalogItem[] remoteItems=[];
     string distributionMessage="";
 
@@ -16,10 +50,11 @@ partial class Shell
         Render();
         try
         {
-            using var client=new DistributionClient(DesktopAccount.Origin);
+            using var client=new DistributionClient(DesktopAccount.Origin,reviews??throw new InvalidDataException("审核库不可用"));
             if(item==null)
             {
                 remoteItems=await client.ListAsync(token.Token);
+                trustStatus=$"吊销同步完成   {DateTime.Now:HH:mm:ss}";
                 distributionMessage=$"{remoteItems.Length} 个已上架版本   ·   下载后仍需本机审核和授权";
             }
             else
@@ -39,13 +74,14 @@ partial class Shell
         catch(OperationCanceledException){distributionMessage="请求取消或超时，请重试。";}
         catch(InvalidDataException e){distributionMessage="包未导入 · "+e.Message;}
         catch(Exception){distributionMessage="目录或安装包不可用，请确认本地 HTTPS 服务和证书，刷新后重试。";}
-        finally{downloading=false;if(!closing&&page=="插件市场")Render();}
+        finally{downloading=false;if(!closing){ApplyCatalogPolicy();if(page=="插件市场")Render();}}
     }
 
     void OnlinePage()
     {
         body.Children.Add(Pair(Text("在线目录   /   本机 HTTPS",18,fg,true),ActionBtn("刷新目录",()=>LoadOnline())));
         body.Children.Add(MarketText(distributionMessage));
+        if(trustStatus.Length>0)body.Children.Add(Text(trustStatus,13,sub));
         foreach(var item in remoteItems)
         {
             var m=item.Info;

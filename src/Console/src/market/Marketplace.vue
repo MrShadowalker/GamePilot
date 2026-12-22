@@ -7,10 +7,24 @@ const states={pending:'待审核',published:'已上架',withdrawn:'已撤回',re
 const verbs={approve:'批准上架',reject:'驳回',withdraw:'撤回',remove:'下架',revoke:'吊销公钥'}
 type State=keyof typeof states
 type Action=keyof typeof verbs
-type Item={ticket:string,status:State,changed:string,size:number,sha:string,fingerprint:string,digest:string,
+type Item={ticket:string,purged:boolean,checks?:{files:number,expandedSize:number,compatibility:string,findings:string[],passed:boolean},trial?:{passed:boolean,result:string,host:string,at:string},status:State,changed:string,size:number,sha:string,fingerprint:string,digest:string,
  info:{name:string,id:string,publisher:string,pluginVersion:string,description:string,permissions:string[],releaseNotes?:string,
  publisherCode:string,minHost:string,maxHostExclusive:string,dependencies?:{id:string,minVersion:string,maxVersionExclusive:string,publisherKey:string}[]},
  history:{action:State,reason:string,at:string}[]}
+const stats=ref<{count:number,eligible:number,bytes:number,external:boolean}>()
+const cleanup=ref<HTMLDialogElement>(),rotate=ref<HTMLDialogElement>(),proof=ref<unknown>()
+async function sendProof(event:Event,id?:string){
+  const input=event.target as HTMLInputElement
+  const doc=input.files?.[0]
+  if(!doc)return
+  input.value=''
+  try{
+    if(doc.size>8192)throw Error()
+    const data=JSON.parse(await doc.text())
+    if(id)await refresh(()=>api(base+'/'+id+'/audit','POST',data))
+    else{proof.value=data;rotate.value?.showModal()}
+  }catch{message.value='请选择 PluginKit 生成的签名 JSON 文件。'}
+}
 const items=ref<Item[]>([]), code=ref(''), busy=ref(false), message=ref(''),filter=ref('all'),search=ref(''),ticket=ref('')
 const file=ref<HTMLInputElement>(),reason=ref(''),dialog=ref<HTMLDialogElement>(),decision=ref<Action>('approve'),subject=ref<Item>()
 const rows=computed(()=>items.value.filter(x=>(filter.value==='all'||x.status===filter.value)&&
@@ -28,6 +42,7 @@ async function refresh(operation?:()=>Promise<unknown>){
   try{
     if(operation){await operation();filter.value='all';search.value='';ticket.value=''}
     const data=await api(base)
+    if(props.admin)stats.value=await api(base+'/storage')
     items.value=data.items;code.value=data.code||''
     if(operation)message.value='已保存，列表已更新。'
   }catch(e){
@@ -62,12 +77,29 @@ onMounted(()=>refresh())
   </div>
   <section v-if="!admin" class="gp-side submit">
     <div v-if="code"><strong>发布编号　<code>"PublisherCode": "{{code}}"</code></strong>
-      <p>在 plugin.json 填入 PublisherCode，重新签名并打包。该编号会公开，登录名和邮箱不会展示。每位开发者最多 12 个待审包，累计 100 个版本。</p>
+      <p>在 plugin.json 填入 PublisherCode，重新签名并打包。该编号会公开，登录名和邮箱不会展示。每位开发者最多 12 个待审包，最多保留 100 个未清理版本。</p>
     </div>
     <div v-else><strong>成为插件开发者</strong><p>领取独立的公开发布编号，使用自己的密钥签名。提交后由管理员逐版审核。</p></div>
     <div v-if="code" class="upload"><input ref="file" aria-label="安装包" type="file" accept=".gppkg"><button class="primary" :disabled="busy" @click="upload">提交审核</button></div>
     <button v-else class="primary" :disabled="busy" @click="refresh(()=>api(base+'/enroll','POST'))">领取发布编号</button>
   </section>
+  <details v-if="code">
+    <summary>轮换发布密钥</summary>
+    <p>先处理全部待审提交，在开发机使用 PluginKit rotate 和新旧两把密钥生成证明。请只上传证明，私钥保留在开发机。</p>
+    <input type="file" accept=".json" aria-label="换钥证明" @change="sendProof($event)">
+  </details>
+  <dialog ref="rotate"><h2>确认轮换发布密钥</h2><p>旧密钥将停止投稿，已上架的历史版本保持有效。新包仍须逐版审核。</p>
+    <button @click="rotate?.close()">取消</button>
+    <button @click="rotate?.close();refresh(()=>api(base+'/rotate','POST',proof))">提交换钥证明</button>
+  </dialog>
+  <div v-if="stats" class="gp-title">
+    <p>{{stats.external?'文件对象':'数据库'}} · {{stats.count}} 个包 · {{(stats.bytes/1048576).toFixed(2)}} MiB</p>
+    <button :disabled="!stats.eligible||busy" @click="cleanup?.showModal()">清理历史包 · {{stats.eligible}}</button>
+  </div>
+  <dialog ref="cleanup"><h2>清理历史包</h2><p>永久清理超过 30 天的驳回、撤回、下架及吊销包体，每次最多 50 个。保留审核记录。</p>
+    <button @click="cleanup?.close()">取消</button>
+    <button class="danger" @click="cleanup?.close();refresh(()=>api(base+'/cleanup','POST'))">确认清理</button>
+  </dialog>
   <div class="tools">
     <input v-model="search" aria-label="搜索插件" placeholder="搜索插件、发布者或指纹">
     <select v-model="filter" aria-label="状态"><option value="all">全部状态 · {{items.length}}</option>
@@ -94,7 +126,19 @@ onMounted(()=>refresh())
       </dl>
       <a v-if="current.status==='published'||(admin&&current.status==='pending')" :href="(current.status==='published'?'/api/catalog/':base+'/')+current.ticket" download>
         {{current.status==='pending'?'下载待审样本':'下载已上架包'}} · {{(current.size/1024).toFixed(1)}} KiB ↓</a>
-      <div class="gp-actions"><button v-for="action in actions" :key="action" :disabled="busy" :class="{primary:action==='approve',danger:action==='revoke'}" @click="ask(action)">{{verbs[action]}}</button></div>
+      <p v-if="current.purged">历史包体已清理</p>
+      <div class="checks" v-if="current.checks">
+        <b>{{current.checks.passed?'静态检查通过':'静态检查未通过'}} · {{current.checks.files}} 个文件 · 解压后 {{(current.checks.expandedSize/1048576).toFixed(2)}} MiB</b>
+        <p>{{current.checks.compatibility}}　{{current.checks.findings.join('、')}}</p>
+        <strong>{{current.trial?.result||'等待有效的隔离试运行报告'}}</strong>
+        <details v-if="admin&&current.status==='pending'&&current.checks.passed" :key="current.ticket">
+          <summary>导入试运行报告</summary>
+          <p>在独立审核机运行 PluginKit audit，核对样本指纹和工单。七天内有效。</p>
+          <code>{{current.ticket}}</code>
+          <input type="file" accept=".json" aria-label="试运行报告" @change="sendProof($event,current.ticket)">
+        </details>
+      </div>
+      <div class="gp-actions"><button v-for="action in actions" :key="action" :disabled="busy||(action==='approve'&&(!current.checks?.passed||!current.trial?.passed))" :class="{primary:action==='approve',danger:action==='revoke'}" @click="ask(action)">{{verbs[action]}}</button></div>
       <h3>处理记录</h3>
       <p v-for="entry in current.history" :key="entry.at">{{stamp(entry.at)}}　{{states[entry.action]}}　{{entry.reason}}</p>
     </section>
@@ -112,6 +156,7 @@ onMounted(()=>refresh())
 </div>
 </template>
 <style scoped>
+summary{cursor:pointer;color:var(--mint);padding:12px 0}.checks{margin-top:16px;background:#0c1725;padding:18px;border-radius:12px}
 .market{padding-bottom:64px;overflow-wrap:anywhere}
 .market small,.market span,.market a{color:var(--mint);font-weight:600}
 h1,h2{margin:6px 0 12px}

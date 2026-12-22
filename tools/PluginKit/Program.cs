@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GamePilot.Core;
+using GamePilot.Core.Marketplace;
 using GamePilot.Sdk;
 
 try
@@ -57,6 +58,38 @@ try
         case ["verify",var dir]:
             Describe(new PluginPackage(dir).Verify());
             break;
+        case ["rotate",var code,var previous,var successor,var destination]:
+            using(var oldKey=ReadKey(previous))
+            using(var newKey=ReadKey(successor))
+            {
+                var transfer=KeyTransfer.Create(Guid.Parse(code),oldKey,newKey);
+                transfer.Verify();
+                WriteDocument(destination,transfer);
+            }
+            break;
+        case ["audit",var archive,var ticket,var fingerprint,var keyPath,var destination]:
+            using(var source=File.OpenRead(archive))
+            using(var sample=PluginArchive.Stage(archive,Path.GetTempPath()))
+            {
+                var proof=sample.Plugin.Proof!;
+                if(proof.Fingerprint!=fingerprint)throw new InvalidDataException("公钥不匹配");
+                var test=PackageInspection.Inspect(sample);
+                bool passed=false;
+                if(test.Passed)
+                {
+                    try{await DebugPlugin(sample.Plugin,false);passed=true;}
+                    catch(Exception){Console.Error.WriteLine("隔离试运行未通过");}
+                }
+                var receipt=new AuditReceipt(Guid.Parse(ticket),Convert.ToHexString(SHA256.HashData(source)),
+                    proof.Fingerprint,proof.Digest,ReleaseFeed.Current.ToString(),DateTimeOffset.UtcNow,passed,
+                    passed?"隔离首帧通过":test.Passed?"隔离首帧失败":"静态检查未通过");
+                using var signer=ReadKey(keyPath);
+                if(SignedDocument.Fingerprint(signer.ExportSubjectPublicKeyInfo())==fingerprint)
+                    throw new InvalidDataException("审核与开发者密钥必须独立");
+                WriteDocument(destination,SignedDocument.Create(signer,"audit",receipt));
+                Console.WriteLine(receipt.Result);
+            }
+            break;
         case ["debug",var dir,var fingerprint]:
             var plugin=new PluginPackage(dir).Verify();
             if(plugin.Proof!.Fingerprint!=fingerprint)throw new InvalidDataException("发布者指纹不匹配");
@@ -84,6 +117,8 @@ try
                 verify <package>
                 pack <signed-directory> <new-file.gppkg>
                 inspect <file.gppkg>
+                rotate <publisher-code> <old.dpapi> <new.dpapi> <transfer.json>
+                audit <file.gppkg> <ticket> <expected-publisher-SHA256> <review.dpapi> <result.json>
                 debug <package> <expected-publisher-SHA256>
                 """);
             return args.Length==0?0:2;
@@ -94,6 +129,20 @@ catch(Exception e)
 {
     Console.Error.WriteLine(e is CryptographicException?"密钥或签名不可用":e.Message);
     return 1;
+}
+
+static void WriteDocument<T>(string path,T record)
+{
+    using var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+    JsonSerializer.Serialize(output,record,new JsonSerializerOptions(JsonSerializerDefaults.Web));
+}
+
+static ECDsa ReadKey(string path)
+{
+    var key=ECDsa.Create();
+    var raw=ProtectedData.Unprotect(File.ReadAllBytes(KeyFile(path)),null,DataProtectionScope.CurrentUser);
+    try{key.ImportPkcs8PrivateKey(raw,out _);return key;}
+    finally{CryptographicOperations.ZeroMemory(raw);}
 }
 
 static string KeyFile(string path)=>Path.GetExtension(path).Equals(".dpapi",StringComparison.OrdinalIgnoreCase)
@@ -143,7 +192,7 @@ static void Create(string kind,string id,string publisher,string destination)
     Console.WriteLine($"Created {id} · {kind}");
 }
 
-static async Task DebugPlugin(Plugin plugin)
+static async Task DebugPlugin(Plugin plugin,bool show=true)
 {
     var game=new Game(plugin.Info.GameIds?.FirstOrDefault()??"demo","Sample","",1024,0,true);
     if(plugin.Info.Scope=="session")
@@ -152,7 +201,7 @@ static async Task DebugPlugin(Plugin plugin)
         live.Sync([game],[plugin],new Preferences());
         for(int i=0;i<60;i++)
         {
-            if(live.Data(game.Id,plugin.Info.Id) is {} frame){Console.WriteLine(JsonSerializer.Serialize(frame));return;}
+            if(live.Data(game.Id,plugin.Info.Id) is {} frame){if(show)Console.WriteLine(JsonSerializer.Serialize(frame));return;}
             await Task.Delay(100);
         }
         throw new InvalidDataException(live.State(game.Id,plugin.Info.Id)+" · 调试只提供 core.session");
@@ -161,7 +210,8 @@ static async Task DebugPlugin(Plugin plugin)
     try
     {
         File.WriteAllText(file,"[{\"complete\":true}]");
-        Console.WriteLine(JsonSerializer.Serialize(await Plugins.Run(plugin,[game],file,default,allowLaunch:p=>p.Proof==plugin.Proof)));
+        var result=await Plugins.Run(plugin,[game],file,default,allowLaunch:p=>p.Proof==plugin.Proof);
+        if(show)Console.WriteLine(JsonSerializer.Serialize(result));
     }
     finally{File.Delete(file);}
 }

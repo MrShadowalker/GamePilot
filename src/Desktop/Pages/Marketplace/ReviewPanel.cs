@@ -10,12 +10,25 @@ partial class Shell
     {
         try{reviews=new(Path.Combine(local,"extensions","policy"));}
         catch(Exception){blockedPlugins.Add("本机审核记录不可用，第三方插件已阻止");}
+        if(packages!=null && reviews!=null)packages.Successor=reviews.Successor;
         sessions.AllowLaunch=Allowed;
         foreach(var plugin in plugins.Where(p=>!Allowed(p)))ClearTrust(plugin);
     }
 
     bool Allowed(Plugin plugin)=>plugin.Proof?.Bundled==true ||
         reviews?.Status(MarketRelease.From(plugin,ReleaseSource.Installed)).Allowed==true;
+
+    void EnforceRevocations()
+    {
+        foreach(var plugin in plugins.Where(p=>!Allowed(p)))ClearTrust(plugin);
+        foreach(var plugin in plugins.Where(p=>!On(p)&&p.Proof?.Bundled==false))
+        {
+            queries.GetValueOrDefault(plugin.Info.Id)?.Cancel();
+            results.Remove(plugin.Info.Id);
+        }
+        sessions.Sync(games,plugins.Where(On),prefs,DrivingFeed);
+        Save();
+    }
 
     void ClearTrust(Plugin plugin)
     {
@@ -142,14 +155,7 @@ partial class Shell
             reviews.Decide(r,action,reason.Text);
             if(action is ReviewAction.RevokeKey or ReviewAction.RevokeRelease)
             {
-                foreach(var plugin in plugins.Where(p=>!Allowed(p)))ClearTrust(plugin);
-                foreach(var plugin in plugins.Where(p=>!On(p)&&p.Proof?.Bundled==false))
-                {
-                    queries.GetValueOrDefault(plugin.Info.Id)?.Cancel();
-                    results.Remove(plugin.Info.Id);
-                }
-                sessions.Sync(games,plugins.Where(On),prefs,DrivingFeed);
-                Save();
+                EnforceRevocations();
             }
             Render();
             notice.Text=title+" · 已记入本机审核记录";

@@ -25,6 +25,7 @@ internal static class DatabaseTools
 
     public static async Task RunAsync(string[] args)
     {
+        if(!Deployment.Cloud && args is ["catalog-keygen",var keyPath]){CatalogSigner.Generate(keyPath);return;}
         if(Deployment.Cloud && args[0] is not ("account" or "migrate"))
             throw new InvalidOperationException("Local maintenance command only");
         var config=Config();

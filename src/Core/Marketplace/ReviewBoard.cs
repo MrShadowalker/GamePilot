@@ -11,7 +11,7 @@ public record ReviewStatus(ReviewAction? Developer,ReviewAction? Release,string?
 }
 
 // Local operator decisions are separate from preferences and their backup/restore cycle.
-public sealed class ReviewBoard
+public sealed partial class ReviewBoard
 {
     readonly string connection;
     readonly object gate=new();
@@ -33,6 +33,7 @@ public sealed class ReviewBoard
             """;
         cmd.ExecuteNonQuery();
         log=Read(db,null);
+        ReadPolicy(db);
     }
     SqliteConnection Open(){var db=new SqliteConnection(connection);db.Open();return db;}
     static ReviewEvent[] Read(SqliteConnection db,SqliteTransaction? tx)
@@ -56,10 +57,11 @@ public sealed class ReviewBoard
     {
         lock(gate)return Evaluate(log,release);
     }
-    static ReviewStatus Evaluate(ReviewEvent[] events,MarketRelease r)
+    ReviewStatus Evaluate(ReviewEvent[] events,MarketRelease r)
     {
         if(r.Proof.Bundled)return new(null,null,null);
         var key=r.Proof.Fingerprint;
+        if(remoteKeys.Contains(key))return new(ReviewAction.RevokeKey,null,"平台已吊销该发布者公钥");
         var developer=events.LastOrDefault(e=>e.Key==key && DeveloperAction(e.Action));
         var package=events.LastOrDefault(e=>e.Key==key && e.Id==r.Info.Id && e.Digest==r.Proof.Digest && !DeveloperAction(e.Action));
         var owner=events.FirstOrDefault(e=>e.Action==ReviewAction.Approve && e.Id.Equals(r.Info.Id,StringComparison.OrdinalIgnoreCase));
@@ -70,7 +72,7 @@ public sealed class ReviewBoard
             ReviewAction.Apply=>"入驻待确认",
             null=>"未申请本机入驻",
             _ when developer.Publisher!=r.Info.Publisher=>"发布者名称与入驻记录不符",
-            _ when owner!=null && (owner.Key!=key||owner.Id!=r.Info.Id)=>"插件标识已被其他发布者或不同大小写占用",
+            _ when owner!=null && ((owner.Key!=key&&!Successor(owner.Key,r))||owner.Id!=r.Info.Id)=>"插件标识已被其他发布者或不同大小写占用",
             _ when package?.Action==ReviewAction.Approve=>null,
             _ when package?.Action==ReviewAction.Reject=>"版本审核未通过",
             _ when package?.Action==ReviewAction.Submit=>"版本待审核",
@@ -90,6 +92,7 @@ public sealed class ReviewBoard
             using var tx=db.BeginTransaction(deferred:false);
             var entries=Read(db,tx);
             var state=Evaluate(entries,r);
+            if(remoteKeys.Contains(r.Proof.Fingerprint))throw new InvalidDataException("平台已吊销公钥");
             var last=entries.LastOrDefault(e=>e.Key==r.Proof.Fingerprint && DeveloperAction(e.Action));
             var valid=action switch{
                 ReviewAction.Apply=>state.Developer is null or ReviewAction.Decline,

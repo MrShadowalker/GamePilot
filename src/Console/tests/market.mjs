@@ -1,4 +1,5 @@
 import {chromium} from 'playwright-core'
+import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 import {mkdirSync} from 'node:fs'
@@ -34,6 +35,15 @@ try{
   const a=await login('manager',process.env.GP_TEST_ADMIN)
   await button(a,'审核工作台').click()
   await button(a,'批准上架').waitFor()
+  assert.ok(await button(a,'批准上架').isDisabled())
+  await a.getByText('导入试运行报告',{exact:true}).click()
+  const ticket=await a.locator('.checks code').innerText()
+  const fp=await a.locator('dd code').first().innerText()
+  const path=name=>resolve(process.argv[2],name)
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('GP_')&&k!=='PGPASSWORD'))
+  execFileSync(process.env.GP_TEST_RUNTIME,[process.env.GP_TEST_KIT,'audit',path('demo.gppkg'),ticket,fp,path('review.dpapi'),path('trial.json')],{windowsHide:true,env})
+  await a.getByLabel('试运行报告').setInputFiles(path('trial.json'))
+  await a.getByText('隔离首帧通过',{exact:true}).waitFor()
   await layout(a,'review')
   await button(a,'批准上架').click()
   await a.getByLabel('处理理由').fill('已核对样本')

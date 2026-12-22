@@ -38,7 +38,7 @@ Windows 桌面游戏助手。集中管理 Steam 和手动添加的游戏，记�
 
 [设计依据](docs/design-decisions.md) · [平台接入](docs/platforms.md) · [架构设计](docs/architecture.md) · [开发路线](docs/roadmap.md) · [插件协议](docs/plugins.md)
 
-开发分支支持[本机 Console 开发者后台、审核工作台和插件分发](docs/plugin-distribution.md)。玩家在插件中心手动打开在线目录，下载验签后仍需本机授权。
+开发分支支持[本机 Console 开发者后台、审核工作台和插件分发](docs/plugin-distribution.md)。玩家在插件中心手动打开在线目录，下载验签后仍需本机授权。开发分支已接入[目录签名、吊销同步和批量审核](docs/decisions/027-market-trust.md)。
 
 开发分支使用 PluginKit 创建、校验、签名、调试和打包第三方插件。先在插件市场导入 .gppkg 并完成[本机入驻与逐包审核](docs/plugin-kit.md#本机审核与吊销)，再打开「插件中心 → 从本地安装或升级」选择已审核的包，可同时导入依赖。详见[安装与回滚指南](docs/plugin-kit.md)。启用前应从独立渠道核对公钥指纹，旧版未签名插件需由作者适配。使用 `./build.ps1 -Development -Preview` 可生成带内置组件索引的隔离开发构建。
 

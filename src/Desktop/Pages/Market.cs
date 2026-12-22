@@ -42,7 +42,7 @@ partial class Shell
     {
         if(onlinePage){OnlinePage();return;}
         if(!preview&&!marketLoaded&&!marketScanning)RefreshMarket([]);
-        var all=MarketCatalog.Build(plugins,catalog,marketReleases,id=>packages?.Managed(id)==true);
+        var all=MarketCatalog.Build(plugins,catalog,marketReleases,id=>packages?.Managed(id)==true,reviews);
         all=all.Select(x=>x.Candidate is {} candidate && x.Blocked==null && reviews?.Status(candidate).Allowed!=true
             ?x with{Blocked=ReviewLabel(candidate)}:x).ToList();
         if(marketPublisher!=null){DeveloperPage(all,marketPublisher);return;}
